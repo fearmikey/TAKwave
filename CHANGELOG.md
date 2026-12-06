@@ -13,6 +13,16 @@ All notable changes to TAKwave are recorded here. The format follows
   tests, a debug build (with the FOSS dependency check) and lint on GitHub Actions. Release
   builds are unchanged: still made by `scripts/build-release.sh` from a pushed tag.
 
+### Fixed
+
+- **Restarting the gateway is reliable.** "Restart gateway now" and the radio setup dialog used
+  to wait a fixed 800 ms before starting again; when closing a Bluetooth or USB link took longer,
+  the new gateway could fail to open the TAK port or the radio. The new gateway now waits until
+  the old one has closed everything. A restart also completes when the screen that started it
+  is closed.
+- **Two quick start requests no longer start two gateways**, and stopping while the gateway is
+  still starting no longer leaves the TAK port, the microphone or a radio link open.
+
 ### Security
 
 - **Keys and settings are no longer copied by a phone-to-phone transfer.** On Android 12 and

@@ -9,6 +9,9 @@ import com.fearmikey.takwave.data.StateFile
 import com.fearmikey.takwave.engine.PacketLog
 import com.fearmikey.takwave.engine.RadioEngine
 import com.fearmikey.takwave.engine.RadioStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -87,6 +90,17 @@ class AppContainer(context: Context) {
     /** The engine owned by the running service, or null when the service is stopped. */
     @Volatile
     var engine: RadioEngine? = null
+
+    /**
+     * The last engine that was stopped, until a new one has seen it finish releasing its devices.
+     * A new engine waits for it, so a restart never races the old one for the TAK port, the audio
+     * or a USB or Bluetooth link.
+     */
+    @Volatile
+    var stoppingEngine: RadioEngine? = null
+
+    /** Outlives any screen, so a restart started from a dialog or a Settings page always completes. */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 }
 
 class TakwaveApp : Application() {

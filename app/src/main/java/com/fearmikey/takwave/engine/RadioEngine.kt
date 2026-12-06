@@ -61,6 +61,8 @@ import com.fearmikey.takwave.ptt.SerialLinks
 import com.fearmikey.takwave.ptt.SerialPtt
 import com.fearmikey.takwave.usb.UsbNetDevices
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 enum class CalibrationTone { MARK, SPACE, ALTERNATING }
@@ -99,11 +101,24 @@ class RadioEngine(
 
     @Volatile private var running = false
     @Volatile private var pttLost = false
+
+    /**
+     * Held while the start thread hands the radio its listener and starts the worker threads, and
+     * while everything is released, so a stop that arrives in the middle of starting can never
+     * leave a socket, the audio or a USB or Bluetooth link open behind it.
+     */
+    private val lifecycle = Any()
+
+    /** Counted down once the start thread has finished and everything it opened has been closed again. */
+    private val released = CountDownLatch(1)
+
+    /** Set (with [lifecycle] held) when the start thread can no longer open anything. */
+    private var startDone = false
     private val warnings = ArrayList<String>()
 
     private var gateway: Gateway? = null
-    private var server: CotServer? = null
-    private var transport: FrameTransport? = null
+    @Volatile private var server: CotServer? = null
+    @Volatile private var transport: FrameTransport? = null
     private var softModem: SoftModemTransport? = null
     /** The KISS link (TCP or Bluetooth) when a TNC is the backend, to show whether it is up. */
     @Volatile private var kiss: KissStreamTransport? = null
@@ -212,7 +227,7 @@ class RadioEngine(
             )
             try {
                 srv.start()
-                server = srv
+                synchronized(lifecycle) { server = srv }
             } catch (e: Exception) {
                 warn("TAK server could not listen on port ${settings.takPort}: ${e.message}")
             }
@@ -234,17 +249,17 @@ class RadioEngine(
                 warn("Radio interface failed to start: ${e.message}")
                 null
             }
-            transport = tr
-            if (!running) {
-                // stop() was called while we were still starting.
-                releaseAll()
-                return
+            synchronized(lifecycle) {
+                transport = tr
+                // stop() was called while we were still starting; the finally block below releases
+                // what was opened, since the stop thread's release may have run before it was assigned.
+                if (!running) return
+                tr?.start { frame -> onRfFrame(frame) }
+                if (tr != null) {
+                    txThread = Thread({ transmitLoop(gw, tr) }, "takwave-tx").apply { isDaemon = true; start() }
+                }
+                tickThread = Thread({ tickLoop() }, "takwave-status").apply { isDaemon = true; start() }
             }
-            tr?.start { frame -> onRfFrame(frame) }
-            if (tr != null) {
-                txThread = Thread({ transmitLoop(gw, tr) }, "takwave-tx").apply { isDaemon = true; start() }
-            }
-            tickThread = Thread({ tickLoop() }, "takwave-status").apply { isDaemon = true; start() }
             info("Gateway started as ${address ?: "(no callsign)"}; $backendInfo")
             if (tr != null && softModem == null) {
                 info(
@@ -256,6 +271,12 @@ class RadioEngine(
             Log.e(TAG, "start failed", e)
             warn("Start failed: ${e.message}")
             publish()
+        } finally {
+            synchronized(lifecycle) {
+                startDone = true
+                // A start that stop() overtook releases what it opened itself.
+                if (!running) releaseAll()
+            }
         }
     }
 
@@ -895,20 +916,39 @@ class RadioEngine(
         txThread?.interrupt()
         tickThread?.interrupt()
         // Closing the transport unkeys PTT first thing; do it off the main thread.
-        Thread({ releaseAll() }, "takwave-stop").start()
+        Thread({ synchronized(lifecycle) { releaseAll() } }, "takwave-stop").start()
         status.value = RadioStatus(running = false)
         log.add(LogKind.INFO, "Gateway stopped")
     }
 
+    /**
+     * Waits until everything this engine opened (TAK server port, audio, USB and Bluetooth links)
+     * has been closed after [stop]. A new engine calls this on the old one before it opens the same
+     * devices. Returns false on timeout.
+     */
+    fun awaitReleased(timeoutMs: Long): Boolean = released.await(timeoutMs, TimeUnit.MILLISECONDS)
+
+    /**
+     * Closes everything that has been opened so far and forgets it, so a second call closes
+     * nothing twice. Called with [lifecycle] held, from the stop thread or from a start that
+     * [stop] overtook.
+     */
     private fun releaseAll() {
-        try { transport?.close() } catch (e: Exception) { Log.w(TAG, "transport close", e) }
+        transport?.let { tr -> try { tr.close() } catch (e: Exception) { Log.w(TAG, "transport close", e) } }
+        transport = null
         // After the transmitter is released: keep what store and forward was holding for next time.
         saveState()
-        try { serialPtt?.close() } catch (e: Exception) { Log.w(TAG, "ptt close", e) }
-        try { bluetoothPtt?.close() } catch (e: Exception) { Log.w(TAG, "bluetooth ptt close", e) }
-        try { server?.stop() } catch (e: Exception) { Log.w(TAG, "server stop", e) }
-        try { audioSource?.close() } catch (e: Exception) { Log.w(TAG, "audio in close", e) }
-        try { audioSink?.close() } catch (e: Exception) { Log.w(TAG, "audio out close", e) }
+        serialPtt?.let { p -> try { p.close() } catch (e: Exception) { Log.w(TAG, "ptt close", e) } }
+        serialPtt = null
+        bluetoothPtt?.let { p -> try { p.close() } catch (e: Exception) { Log.w(TAG, "bluetooth ptt close", e) } }
+        bluetoothPtt = null
+        server?.let { srv -> try { srv.stop() } catch (e: Exception) { Log.w(TAG, "server stop", e) } }
+        server = null
+        audioSource?.let { a -> try { a.close() } catch (e: Exception) { Log.w(TAG, "audio in close", e) } }
+        audioSource = null
+        audioSink?.let { a -> try { a.close() } catch (e: Exception) { Log.w(TAG, "audio out close", e) } }
+        audioSink = null
+        if (!running && startDone) released.countDown()
     }
 
     private fun info(message: String) = log.add(LogKind.INFO, message)

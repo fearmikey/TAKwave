@@ -610,3 +610,17 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     excludes every domain). For apps targeting Android 12 or later, `allowBackup="false"` (49)
     only stops cloud backup; a phone-to-phone transfer would still have copied the key files and
     the passphrase to the new phone. Keys must be loaded again on a new phone, by design.
+## Gateway lifecycle
+
+158. **A new engine waits for the old one to release its devices; restarts use no fixed delay.**
+    Stopping closes the TAK port, the audio, PTT and USB or Bluetooth links on a worker thread,
+    and a Bluetooth or USB close can take longer than the 800 ms the restart buttons used to
+    wait. The stopped engine is kept in `AppContainer.stoppingEngine` until the next service has
+    seen it finish (`RadioEngine.awaitReleased`, at most 5 s, after `startForeground` so Android's
+    foreground deadline is never at risk). `TakwaveService.restart` runs on an app-wide scope so
+    a restart started from a dialog completes even if the dialog goes away.
+159. **Start and stop are serialized inside the engine.** The start thread assigns the transport
+    and starts the worker threads while holding a lock that the release also takes, and a start
+    that `stop()` overtook releases what it opened itself. The service also ignores a second
+    start request while the first is still setting up, so the Start button, a restart and a USB
+    attach arriving together can never build two engines fighting over the same port and radio.

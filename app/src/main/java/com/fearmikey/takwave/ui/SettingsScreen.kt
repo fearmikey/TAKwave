@@ -88,7 +88,6 @@ import com.fearmikey.takwave.ptt.SerialDevices
 import com.fearmikey.takwave.ptt.SerialLinks
 import com.fearmikey.takwave.usb.UsbNetDevices
 import com.fearmikey.takwave.service.TakwaveService
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The groups of settings. Each opens on its own page from the list on the Settings screen. */
@@ -189,7 +188,6 @@ private fun SettingsPage.summary(s: Settings): Pair<String, Boolean> = when (thi
 @Composable
 private fun SettingsColumn(status: RadioStatus, content: @Composable ColumnScope.() -> Unit) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     Column(
         Modifier
@@ -202,14 +200,7 @@ private fun SettingsColumn(status: RadioStatus, content: @Composable ColumnScope
             Section("Service is running") {
                 Text("Changes take effect the next time the gateway starts.", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = {
-                    scope.launch {
-                        TakwaveService.stop(context)
-                        // Give the old instance time to release the port, audio and USB.
-                        delay(800)
-                        TakwaveService.start(context)
-                    }
-                }) { Text("Restart gateway now") }
+                Button(onClick = { TakwaveService.restart(context) }) { Text("Restart gateway now") }
             }
         }
         content()
