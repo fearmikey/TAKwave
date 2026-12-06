@@ -12,6 +12,11 @@ All notable changes to TAKwave are recorded here. The format follows
 - **Continuous integration.** Every push to `master` and every pull request runs the unit
   tests, a debug build (with the FOSS dependency check) and lint on GitHub Actions. Release
   builds are unchanged: still made by `scripts/build-release.sh` from a pushed tag.
+- **ATAK gets the current picture when it connects.** A TAK client that connects after TAKwave
+  has started (ATAK opened later, a reconnect after a dropped link, a second client) now
+  receives the positions, markers and active emergency alerts heard on the air so far, instead
+  of an empty map until every station reports again. Positions keep the time they were heard
+  and are left out once stale. Chat is not replayed. Over-air payload unchanged.
 
 ### Fixed
 

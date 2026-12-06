@@ -224,6 +224,7 @@ class RadioEngine(
                 onEvent = { clientId, xml -> onClientEvent(clientId, xml) },
                 onClientsChanged = { },
                 onLog = { info(it) },
+                catchUp = { gw.catchUpEvents() },
             )
             try {
                 srv.start()
