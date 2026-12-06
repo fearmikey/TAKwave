@@ -13,6 +13,13 @@ All notable changes to TAKwave are recorded here. The format follows
   tests, a debug build (with the FOSS dependency check) and lint on GitHub Actions. Release
   builds are unchanged: still made by `scripts/build-release.sh` from a pushed tag.
 
+### Security
+
+- **Keys and settings are no longer copied by a phone-to-phone transfer.** On Android 12 and
+  newer, turning off backup did not stop the device-to-device transfer offered when setting up
+  a new phone, which would have copied the encryption key files and passphrase. Both are now
+  excluded; load the keys again on a new phone.
+
 ## [0.4.1] - 2026-11-26
 
 Over-air payload unchanged.
