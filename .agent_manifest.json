@@ -120,7 +120,7 @@
         "manifest": "app/src/main/AndroidManifest.xml",
         "keepRules": "app/src/main/keepRules/rules.keep",
         "icons": ["app/src/main/res/drawable/ic_launcher_foreground.xml", "app/src/main/res/drawable/ic_launcher_background.xml", "app/src/main/res/drawable/ic_stat_wave.xml", "app/src/main/res/drawable/ic_log.xml", "app/src/main/res/drawable/ic_about.xml", "app/src/main/res/drawable/ic_back.xml", "app/src/main/res/drawable/ic_settings.xml", "app/src/main/res/drawable/ic_chevron.xml"],
-        "xml": ["app/src/main/res/xml/usb_device_filter.xml", "app/src/main/res/xml/file_paths.xml"]
+        "xml": ["app/src/main/res/xml/usb_device_filter.xml", "app/src/main/res/xml/file_paths.xml", "app/src/main/res/xml/data_extraction_rules.xml + backup_rules.xml (no cloud backup or device transfer; DECISIONS 162)"]
       }
     },
     ":usbserial": {

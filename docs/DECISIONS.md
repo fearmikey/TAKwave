@@ -603,3 +603,10 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     this: after the tester changed Packet Data Mode from FNE to Repeated and checked Limited
     Broadcast, the radio transmitted TAKwave's datagrams to 255.255.255.255. Whether a second
     radio delivers them to its phone is still to be confirmed (TODO).
+
+## Device transfer
+
+162. **Backup and device-to-device transfer are both off** (`res/xml/data_extraction_rules.xml`
+    excludes every domain). For apps targeting Android 12 or later, `allowBackup="false"` (49)
+    only stops cloud backup; a phone-to-phone transfer would still have copied the key files and
+    the passphrase to the new phone. Keys must be loaded again on a new phone, by design.
