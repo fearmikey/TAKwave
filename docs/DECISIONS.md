@@ -624,3 +624,17 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     that `stop()` overtook releases what it opened itself. The service also ignores a second
     start request while the first is still setting up, so the Start button, a restart and a USB
     attach arriving together can never build two engines fighting over the same port and radio.
+## Catch-up for late TAK clients
+
+160. **A TAK client that connects gets the picture heard on the air so far** (`core/gateway/
+    CatchUp`), as it would from a TAK server: the newest position of each station until its
+    stale time, markers for 3 hours (the seen-cache's time) and alerts until canceled or stale.
+    Before this, ATAK starting after TAKwave, or reconnecting after a link drop, showed an empty
+    map until every station reported again, and markers heard meanwhile were lost for good.
+    Positions are rebuilt with the times they arrived with, so a catch-up never makes one look
+    fresher than it is. **Chat is not replayed**: whether ATAK drops a GeoChat message it already
+    has is not verified (TODO), and doubled lines in a conversation are worse than a missed one
+    that store and forward can still bring back. At most 128 events per connect, queued before
+    the client receives live traffic, which leaves room in its 256-event queue (61). Kept in
+    memory only; a gateway restart starts empty. Only traffic heard on the air is included;
+    events from other local clients are relayed live as before (25).

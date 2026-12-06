@@ -106,6 +106,9 @@ has been run end to end.
       but no frame has crossed between the two yet.
 - [ ] Team profile links: which camera and QR apps open a `takwave://` link directly (some only
       show the text; Paste covers that), and the confirmation dialog on Android 10 and 14.
+- [ ] Catch-up on connect with a real ATAK: that positions, markers and alerts heard before
+      ATAK connected appear on its map at once, and that a reconnect does not duplicate markers.
+      If ATAK turns out to drop GeoChat messages it already has, chat could be included too.
 - [ ] Channel busy figure against a real busy channel (it is DCD sampled at 10 Hz).
 - [ ] Setup guide on a fresh install on Android 10, 12 and 13+ (permission prompts differ).
 - [ ] Audio latency: `AndroidAudioSink` waits a fixed 80 ms after the playback head catches up

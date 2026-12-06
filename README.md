@@ -44,6 +44,8 @@ That is why it needs no signing, survives ATAK updates, and works with other TAK
 - **Carries what matters:** your position (PLI), GeoChat messages, point markers, and
   emergency alerts (911, Ring The Bell, In Contact), which jump the queue and repeat every 30 s
   until canceled.
+- **Catches ATAK up when it connects.** Open ATAK after TAKwave, or let it reconnect, and the
+  positions, markers and alerts already heard on the air appear at once, as from a TAK server.
 - **Built for a slow channel.** A position report is about 37 bytes on the air. Reports are
   throttled, chat jumps the queue, stale traffic is dropped.
 - **Software modem.** Bell 202 AFSK 1200 baud, written in Kotlin, with several parallel

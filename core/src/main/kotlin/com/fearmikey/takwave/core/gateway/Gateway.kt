@@ -173,6 +173,7 @@ class Gateway(
     private var pliSeq = 0
     private val lastSeq = HashMap<String, Int>()
     private val rfAlerts = LinkedHashMap<String, HeardAlert>()
+    private val catchUp = CatchUp()
 
     /** Chat messages and markers currently held for a possible repeat. */
     val heldCount: Int
@@ -376,6 +377,7 @@ class Gateway(
             }
             else -> CotBuilder.build(message, now, originMs)
         }
+        catchUp.onDelivered(message, originMs, now)
         return RfOutcome(xml, message, src, ok.encrypted, relayed = relayed, ageS = ok.ageS, hiddenSource = isHidden)
     }
 
@@ -397,6 +399,13 @@ class Gateway(
         val now = clock.nowMs()
         return rfAlerts.values.filter { now - it.lastHeardMs <= ALERT_SHOW_MS }.sortedByDescending { it.lastHeardMs }
     }
+
+    /**
+     * CoT for the picture heard on the air so far (positions, markers and active alerts that are
+     * still current), for a TAK client that has just connected. See [CatchUp].
+     */
+    @Synchronized
+    fun catchUpEvents(limit: Int = CatchUp.DEFAULT_LIMIT): List<String> = catchUp.events(clock.nowMs(), limit)
 
     /** Alerts raised by a local TAK client that this station is sending. */
     @Synchronized

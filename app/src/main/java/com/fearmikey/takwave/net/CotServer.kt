@@ -24,6 +24,8 @@ class CotServer(
     private val onEvent: (clientId: Int, xml: String) -> Unit,
     private val onClientsChanged: (count: Int) -> Unit,
     private val onLog: (String) -> Unit,
+    /** Events to send a client as soon as it connects (the picture heard on the air so far). */
+    private val catchUp: () -> List<String> = { emptyList() },
 ) {
     private class Client(val id: Int, val socket: Socket) {
         val outbox = LinkedBlockingQueue<ByteArray>(OUTBOX_LIMIT)
@@ -70,8 +72,19 @@ class CotServer(
                 closeQuietly(socket)
                 continue
             }
+            // Queued before the client is visible to sendToAll, so live traffic always follows it.
+            val initial = try {
+                catchUp()
+            } catch (e: Exception) {
+                onLog("could not prepare the catch-up for a new client: ${e.message}")
+                emptyList()
+            }
+            for (xml in initial) if (!client.outbox.offer(xml.toByteArray(Charsets.UTF_8))) break
             clients[client.id] = client
-            onLog("TAK client ${client.id} connected from ${socket.inetAddress.hostAddress}")
+            onLog(
+                "TAK client ${client.id} connected from ${socket.inetAddress.hostAddress}" +
+                    if (initial.isNotEmpty()) "; sent ${initial.size} event(s) heard earlier" else "",
+            )
             onClientsChanged(clients.size)
             Thread({ readLoop(client) }, "takwave-client-${client.id}-rx").apply { isDaemon = true }.start()
             Thread({ writeLoop(client) }, "takwave-client-${client.id}-tx").apply { isDaemon = true }.start()
