@@ -638,3 +638,14 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     the client receives live traffic, which leaves room in its 256-event queue (61). Kept in
     memory only; a gateway restart starts empty. Only traffic heard on the air is included;
     events from other local clients are relayed live as before (25).
+## Alert notifications
+
+161. **An emergency alert heard on the air raises a heads-up notification** on its own
+    high-importance channel ("Emergency alerts heard"), not just a line in the low-importance
+    gateway notification. ATAK raises its own alarm, but only while it is connected and in
+    front of the operator; a gateway in a pocket with ATAK closed would otherwise show an alert
+    nobody sees. Each alert (by uid) alerts once; the author's 30 s repeats only refresh the
+    text silently. The notification is removed when the alert is canceled, after the half hour
+    the Status screen shows it for, or when the gateway stops. It deliberately is not an alarm
+    category and does not bypass Do Not Disturb. Operators who find it redundant with ATAK
+    silence the channel in Android's settings. Own alerts get no heads-up (the operator raised them).

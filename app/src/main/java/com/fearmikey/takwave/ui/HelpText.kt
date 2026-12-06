@@ -384,7 +384,9 @@ object HelpText {
         "When someone raises an alert in ATAK (911, Ring The Bell, In Contact), TAKwave sends it ahead of " +
             "all other traffic and repeats it every 30 seconds with the latest position until it is canceled " +
             "in ATAK. The cancel is sent three times.\n\n" +
-            "Alerts heard from other stations appear here and in ATAK. Relay stations pass alerts on like chat."
+            "Alerts heard from other stations appear here and in ATAK, and as a heads-up notification even when " +
+            "ATAK is not connected. To silence that notification, turn off \"Emergency alerts heard\" in TAKwave's " +
+            "notification settings in Android. Relay stations pass alerts on like chat."
 
     const val RADIO_GUIDE =
         "The radio guide suggests a band, channel width and frequencies for your license and terrain, and the " +

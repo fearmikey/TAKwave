@@ -5,4 +5,6 @@
     <string name="notification_channel">Radio gateway</string>
     <string name="notification_channel_description">Shown while TAKwave is relaying TAK traffic over the radio</string>
     <string name="notification_stop">Stop</string>
+    <string name="alert_channel">Emergency alerts heard</string>
+    <string name="alert_channel_description">An emergency alert (911, Ring The Bell, In Contact) heard on the radio from another station</string>
 </resources>
