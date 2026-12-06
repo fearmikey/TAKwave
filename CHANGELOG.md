@@ -17,6 +17,11 @@ All notable changes to TAKwave are recorded here. The format follows
   receives the positions, markers and active emergency alerts heard on the air so far, instead
   of an empty map until every station reports again. Positions keep the time they were heard
   and are left out once stale. Chat is not replayed. Over-air payload unchanged.
+- **Heads-up notification for emergency alerts heard on the air.** A 911, Ring The Bell or In
+  Contact alert from another station now pops up on its own notification channel, with the
+  distance and bearing when your position is known, even if ATAK is closed. It alerts once per
+  alert, updates quietly while the alert is repeated, and goes away when the alert is canceled.
+  The channel ("Emergency alerts heard") can be silenced in Android's settings.
 
 ### Fixed
 

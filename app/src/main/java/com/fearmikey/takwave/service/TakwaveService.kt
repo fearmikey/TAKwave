@@ -56,6 +56,7 @@ class TakwaveService : Service() {
     /** Set from the first start request until the engine exists, so a second request cannot build a second engine. */
     private var starting = false
     private var lastNotificationText = ""
+    private val alertNotifications by lazy { AlertNotifications(this) }
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -106,7 +107,9 @@ class TakwaveService : Service() {
             starting = false
             e.start()
             while (true) {
-                updateNotification(container.status.value)
+                val status = container.status.value
+                updateNotification(status)
+                alertNotifications.update(status.heardAlerts, status.localPosition, System.currentTimeMillis())
                 delay(NOTIFICATION_PERIOD_MS)
             }
         }
@@ -144,6 +147,7 @@ class TakwaveService : Service() {
         val channel = NotificationChannel(CHANNEL_ID, getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW)
         channel.description = getString(R.string.notification_channel_description)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        alertNotifications.createChannel()
     }
 
     private fun buildNotification(text: String): Notification {
@@ -197,6 +201,8 @@ class TakwaveService : Service() {
         }
         engine = null
         container.engine = null
+        // Nothing keeps an alert notification current once the gateway stops listening.
+        alertNotifications.clear()
         if (receiverRegistered) unregisterReceiver(usbReceiver)
         wakeLock?.let { if (it.isHeld) it.release() }
         scope.cancel()

@@ -92,7 +92,7 @@
         },
         "service": {
           "responsibility": "Foreground service (microphone|connectedDevice), notification, wake lock, USB-detach handling",
-          "files": ["service/TakwaveService.kt"]
+          "files": ["service/TakwaveService.kt", "service/AlertNotifications.kt"]
         },
         "net": {
           "responsibility": "Local TCP CoT server (default port Settings.DEFAULT_TAK_PORT 8099; 8087 = ATAK's own input, refused and migrated, DECISIONS 103); share-sheet export of the data package, team profile and log",
@@ -183,6 +183,7 @@
     "keys": "ui/SettingsScreen file picker -> data/KeyFiles.import (validates via core codec/KeyLoader) -> files/keys/* ; KeyFiles.buildCipher at gateway start",
     "lifecycle": "Start: StatusScreen/TakwaveService.start -> TakwaveService.onStartCommand (ignored while engine != null or starting) -> startForeground -> waits for AppContainer.stoppingEngine.awaitReleased (max 5 s) -> new RadioEngine.start (startBlocking assigns transport and starts tx/status threads under the lifecycle lock). Stop: TakwaveService.onDestroy -> AppContainer.stoppingEngine = engine -> RadioEngine.stop -> takwave-stop thread releaseAll under the lifecycle lock (idempotent, nulls each resource; latch counted down once the start thread is done). Restart: TakwaveService.restart (AppContainer.appScope: stop, wait for onDestroy, start); used by SettingsColumn and RadioDetectedDialog. DECISIONS 158-159",
     "catchUp": "Gateway.onRfFrame (every delivered message) -> core gateway/CatchUp.onDelivered (newest PLI per uid until its stale time, markers 3 h, active alerts until canceled/stale; chat not kept) -> TAK client connects -> net/CotServer.acceptLoop calls catchUp = RadioEngine -> Gateway.catchUpEvents (max 128, oldest first) and queues them before the client joins sendToAll. Memory only. DECISIONS 160",
+    "alertNotifications": "RadioStatus.heardAlerts -> TakwaveService loop (2 s) -> service/AlertNotifications.update: one heads-up notification per alert uid on channel 'alerts' (IMPORTANCE_HIGH; strings alert_channel*), silent refresh for repeats, canceled/expired alerts removed, clear() on service destroy. DECISIONS 161",
     "status": "RadioEngine.publish (10 Hz) -> AppContainer.status StateFlow -> Compose screens and the service notification. RadioStatus.linkUp (null for the soft modem; else kiss/ipRadio/serialData.connected) marks a radio or TNC that keys itself: StatusScreen shows a LINK UP / NO LINK badge instead of the RF state, hides the input level meter (soft modem only), and ChannelHealthSection(selfKeyed) says 'Handed to the radio' and 'My air time (est.)'; the notification says 'Radio link up' / 'No radio link'. DECISIONS 155",
     "radioDeliveryErrors": "P25/DMR radio -> ICMP error -> core io/P25DataTransport.onIpPacket -> ip/Ipv4.icmpError (ours when the quoted datagram is UDP to the configured port; anything else goes to onIgnored) -> onUndelivered(message) -> RadioEngine.onUndelivered: ChannelEvent.TX_FAILED, first report of each message is a warning with backend advice (reportedUndelivered), repeats go to the log. DECISIONS 156",
     "dataPackage": "ui/StatusScreen -> net/Sharing.shareDataPackage -> core datapackage/DataPackage.build -> FileProvider -> share sheet -> ATAK"
