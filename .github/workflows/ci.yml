@@ -1,0 +1,44 @@
+# Build and test every push and pull request. Debug only: release APKs are built and signed
+# by scripts/build-release.sh from a pushed tag, never here (AGENTS.md).
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Gradle daemon asks for JDK 25 (gradle/gradle-daemon-jvm.properties).
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # checkFossDependencies runs as part of every :app build.
+      - name: Unit tests, debug build, lint
+        run: ./gradlew --no-daemon :core:test assembleDebug lintDebug
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            core/build/reports/tests/
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore

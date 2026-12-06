@@ -311,6 +311,9 @@ Requirements: JDK 17 or newer and the Android SDK (platform 37). No other setup.
 ./gradlew assembleRelease     # unsigned unless keystore.properties exists
 ```
 
+GitHub Actions runs the same three commands (debug only) on every push and pull request
+(`.github/workflows/ci.yml`).
+
 Every build runs `checkFossDependencies`, which fails if a Google Play Services, Firebase,
 ML Kit, Play Billing or Play Core artifact appears anywhere in the dependency graph.
 

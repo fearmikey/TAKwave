@@ -189,6 +189,7 @@
     "catalog": "gradle/libs.versions.toml",
     "thirdParty": "com.google.zxing:core (Apache-2.0) in :app for QR generation only",
     "fossGuard": "app/build.gradle.kts task checkFossDependencies (runs before preBuild)",
+    "ci": ".github/workflows/ci.yml: GitHub Actions on push to master and on pull requests; JDK 25, ./gradlew --no-daemon :core:test assembleDebug lintDebug, uploads test and lint reports. Debug only; never builds or signs releases",
     "storeIcon": "root build.gradle.kts task generateFastlaneIcon",
     "release": "scripts/build-release.sh <vX.Y.Z>: clones the pushed tag, applies the F-Droid recipe's rm/prebuild steps, ./gradlew --no-daemon assembleRelease, apksigner (alignment-preserved, v2+v3) -> dist/<tag>/TAKwave-X.Y.Z.apk, checks cert vs recipe AllowedAPKSigningKeys, fdroidserver verify_apks. Secrets: ~/.config/takwave-release/release.env. Full procedure and current F-Droid state: AGENTS.md 'Release workflow'"
   },

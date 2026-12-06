@@ -7,6 +7,12 @@ All notable changes to TAKwave are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Continuous integration.** Every push to `master` and every pull request runs the unit
+  tests, a debug build (with the FOSS dependency check) and lint on GitHub Actions. Release
+  builds are unchanged: still made by `scripts/build-release.sh` from a pushed tag.
+
 ## [0.4.1] - 2026-11-26
 
 Over-air payload unchanged.
