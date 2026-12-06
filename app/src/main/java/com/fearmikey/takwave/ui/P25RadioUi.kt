@@ -30,7 +30,6 @@ import com.fearmikey.takwave.data.Settings
 import com.fearmikey.takwave.ptt.SerialLinks
 import com.fearmikey.takwave.service.TakwaveService
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -49,12 +48,7 @@ fun RadioDetectedDialog(container: AppContainer, settings: Settings, radio: Dete
     fun apply(change: (Settings) -> Settings) {
         scope.launch {
             container.settingsStore.update(change)
-            if (running) {
-                TakwaveService.stop(context)
-                // Give the old instance time to release the port.
-                delay(800)
-                TakwaveService.start(context)
-            }
+            if (running) TakwaveService.restart(context)
             onDone()
         }
     }

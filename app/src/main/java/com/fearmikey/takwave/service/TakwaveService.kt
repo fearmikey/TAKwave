@@ -40,6 +40,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Foreground service that keeps the gateway alive when the UI is closed. It holds a partial wake
@@ -51,6 +53,8 @@ class TakwaveService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var engine: RadioEngine? = null
     private var receiverRegistered = false
+    /** Set from the first start request until the engine exists, so a second request cannot build a second engine. */
+    private var starting = false
     private var lastNotificationText = ""
 
     private val usbReceiver = object : BroadcastReceiver() {
@@ -68,14 +72,24 @@ class TakwaveService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (engine != null) return START_NOT_STICKY
+        // The Start button, a restart and a USB attach can all ask at nearly the same time.
+        if (engine != null || starting) return START_NOT_STICKY
+        starting = true
 
         createChannel()
         scope.launch {
             val settings = container.settingsStore.settings.first()
             if (!enterForeground(settings)) {
+                starting = false
                 stopSelf()
                 return@launch
+            }
+            // Only once in the foreground (Android allows a few seconds for that): let the previous
+            // engine finish closing the TAK port, audio and USB or Bluetooth links before reopening them.
+            container.stoppingEngine?.let { old ->
+                val done = withContext(Dispatchers.IO) { old.awaitReleased(RELEASE_WAIT_MS) }
+                if (!done) container.log.add(LogKind.ERROR, "The previous gateway is still closing its devices; starting anyway.")
+                if (container.stoppingEngine === old) container.stoppingEngine = null
             }
             acquireWakeLock()
             ContextCompat.registerReceiver(
@@ -89,6 +103,7 @@ class TakwaveService : Service() {
             )
             engine = e
             container.engine = e
+            starting = false
             e.start()
             while (true) {
                 updateNotification(container.status.value)
@@ -175,8 +190,11 @@ class TakwaveService : Service() {
     }
 
     override fun onDestroy() {
-        // Releases PTT, audio and sockets.
-        engine?.stop()
+        // Releases PTT, audio and sockets (on a worker thread; the next engine waits for it).
+        engine?.let { e ->
+            container.stoppingEngine = e
+            e.stop()
+        }
         engine = null
         container.engine = null
         if (receiverRegistered) unregisterReceiver(usbReceiver)
@@ -190,6 +208,10 @@ class TakwaveService : Service() {
         private const val CHANNEL_ID = "gateway"
         private const val NOTIFICATION_ID = 1
         private const val NOTIFICATION_PERIOD_MS = 2_000L
+        /** Longest wait for the previous engine to close its devices before a new one starts. */
+        private const val RELEASE_WAIT_MS = 5_000L
+        /** Longest wait for the stopped service to be destroyed during a restart. */
+        private const val STOP_WAIT_MS = 3_000L
         const val ACTION_STOP = "com.fearmikey.takwave.STOP"
 
         fun start(context: Context) {
@@ -198,6 +220,23 @@ class TakwaveService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, TakwaveService::class.java))
+        }
+
+        /**
+         * Stops the gateway and starts it again with the current settings. Runs on the app scope, so
+         * it completes even if the screen that asked goes away. The new service waits for the old
+         * engine to release its devices, so no fixed delay is needed. [then] runs after the start request.
+         */
+        fun restart(context: Context, then: () -> Unit = {}) {
+            val app = context.applicationContext
+            val container = app.container
+            container.appScope.launch {
+                stop(app)
+                // Wait for onDestroy, so the start below creates a new instance instead of reaching the old one.
+                withTimeoutOrNull(STOP_WAIT_MS) { while (container.engine != null) delay(50) }
+                start(app)
+                then()
+            }
         }
     }
 }
