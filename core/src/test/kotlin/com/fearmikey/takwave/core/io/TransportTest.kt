@@ -23,6 +23,9 @@ private class AudioCable : AudioSink, AudioSource {
     private val queue = LinkedBlockingQueue<Short>()
     @Volatile var aborted = false
 
+    // A write lands in one piece: the reader must never see half of it and fill the rest of its
+    // buffer with silence, which on a slow machine corrupted frames mid-air (flaky test).
+    @Synchronized
     override fun write(samples: ShortArray, offset: Int, length: Int) {
         for (i in offset until offset + length) queue.add(samples[i])
     }
@@ -36,7 +39,9 @@ private class AudioCable : AudioSink, AudioSource {
     override fun read(buffer: ShortArray, offset: Int, length: Int): Int {
         // Faster than real time when audio is waiting, a short pause when idle.
         if (queue.isEmpty()) Thread.sleep(2)
-        for (i in 0 until length) buffer[offset + i] = queue.poll() ?: 0
+        synchronized(this) {
+            for (i in 0 until length) buffer[offset + i] = queue.poll() ?: 0
+        }
         return length
     }
 }
