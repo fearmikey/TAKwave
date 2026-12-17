@@ -110,6 +110,8 @@ class TakwaveApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // A share by NFC that was open when the process died must not keep answering readers.
+        com.fearmikey.takwave.nfc.ProfileHce.stop(this)
     }
 }
 

@@ -15,6 +15,13 @@
     <uses-feature
         android:name="android.hardware.camera.autofocus"
         android:required="false" />
+    <!-- Team profiles by NFC (reading tags and phones, and acting as a tag); optional. -->
+    <uses-feature
+        android:name="android.hardware.nfc"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.nfc.hce"
+        android:required="false" />
 
     <uses-feature
         android:name="android.hardware.bluetooth"
@@ -44,6 +51,8 @@
         frames are decoded on the phone and never stored. See ui/QrScanner.kt.
     -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Sharing and receiving team profile links by NFC (Settings > Team profile). -->
+    <uses-permission android:name="android.permission.NFC" />
     <!-- Only for the local TAK server socket and an optional KISS TCP link to a TNC. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -100,7 +109,32 @@
                     android:host="profile"
                     android:scheme="takwave" />
             </intent-filter>
+            <!-- The same links from an NFC tag or a phone sharing by NFC; reviewed the same way. -->
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data
+                    android:host="profile"
+                    android:scheme="takwave" />
+            </intent-filter>
         </activity>
+
+        <!--
+            Acts as an NFC tag holding one team profile link (Host Card Emulation, NFC Forum Type 4
+            Tag). Disabled here; enabled only while "Share by NFC" is open. See nfc/ProfileNfc.kt.
+        -->
+        <service
+            android:name=".nfc.ProfileHceService"
+            android:enabled="false"
+            android:exported="true"
+            android:permission="android.permission.BIND_NFC_SERVICE">
+            <intent-filter>
+                <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.nfc.cardemulation.host_apdu_service"
+                android:resource="@xml/nfc_profile_service" />
+        </service>
 
         <service
             android:name=".service.TakwaveService"

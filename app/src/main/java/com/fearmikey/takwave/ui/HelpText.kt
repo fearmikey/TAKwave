@@ -377,6 +377,12 @@ object HelpText {
             "pasted one. A QR code that is not a TAKwave profile is reported and ignored. If camera access was " +
             "denied, allow it under Android settings > Apps > TAKwave > Permissions, or use Paste or Load from file."
 
+    const val TEAM_PROFILE_NFC =
+        "On phones with NFC, Share my setup also offers Share by NFC: while that window is open, this phone acts as an " +
+            "NFC tag holding only that profile. Hold the backs of the phones together; the other phone opens the " +
+            "profile in TAKwave for review. Write to a tag puts the profile on a blank NFC sticker instead. With this " +
+            "settings page open, TAKwave reads a phone sharing by NFC or a tag. Nothing is applied without Apply."
+
     const val CHANNEL_HEALTH =
         "How busy the radio channel has been over the last 10 minutes.\n\n" +
             "Channel busy is the share of time a packet was being received. Above about half, packets start to " +
