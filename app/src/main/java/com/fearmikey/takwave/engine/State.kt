@@ -2,10 +2,13 @@
 package com.fearmikey.takwave.engine
 
 import com.fearmikey.takwave.core.codec.EmergencyMessage
+import com.fearmikey.takwave.core.gateway.AlertHeardBy
+import com.fearmikey.takwave.core.gateway.ChatDelivery
 import com.fearmikey.takwave.core.gateway.HeardAlert
 import com.fearmikey.takwave.core.gateway.HeardStation
 import com.fearmikey.takwave.core.io.RfState
 import com.fearmikey.takwave.core.stats.ChannelHealth
+import com.fearmikey.takwave.data.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,8 +52,18 @@ data class RadioStatus(
     val ownAlerts: List<EmergencyMessage> = emptyList(),
     /** Emergency alerts heard on the air and not canceled. */
     val heardAlerts: List<HeardAlert> = emptyList(),
+    /** Stations that confirmed hearing each of [ownAlerts], by alert uid. */
+    val alertHeardBy: Map<String, List<AlertHeardBy>> = emptyMap(),
+    /** This station's latest chat messages and the stations that confirmed them; empty unless receipts are in use. */
+    val chatDeliveries: List<ChatDelivery> = emptyList(),
     /** Channel statistics over the last 10 minutes; null while stopped. */
     val health: ChannelHealth? = null,
+    /**
+     * The settings the running gateway uses: what it started with plus the changes applied
+     * without a restart. Compared with the stored settings to tell what still needs a restart.
+     * Null while stopped.
+     */
+    val settings: Settings? = null,
 )
 
 enum class LogKind { RX, TX, INFO, ERROR }

@@ -42,9 +42,18 @@ object Sharing {
     }
 
     /** Shares the packet log as a text file. Call from a background thread. */
-    fun shareLog(context: Context, text: String) {
-        val file = File(exportDir(context), "takwave-log.txt")
+    fun shareLog(context: Context, text: String) = shareText(context, "takwave-log.txt", "text/plain", "Export TAKwave log", text)
+
+    /**
+     * Writes [text] to the export cache as [fileName] and opens the share sheet. Used by the
+     * after-action export (GPX, KML, CSV). Earlier exports whose names match [replaces] are
+     * deleted first, so the cache keeps one file per kind. Call from a background thread.
+     */
+    fun shareText(context: Context, fileName: String, mime: String, title: String, text: String, replaces: Regex? = null) {
+        val dir = exportDir(context)
+        if (replaces != null) dir.listFiles()?.filter { it.name != fileName && replaces.matches(it.name) }?.forEach { it.delete() }
+        val file = File(dir, fileName)
         file.writeText(text)
-        share(context, file, "text/plain", "Export TAKwave log")
+        share(context, file, mime, title)
     }
 }

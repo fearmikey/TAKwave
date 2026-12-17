@@ -91,6 +91,7 @@ import com.fearmikey.takwave.core.ip.Ipv4
 import com.fearmikey.takwave.data.PttLine
 import com.fearmikey.takwave.data.PttMethod
 import com.fearmikey.takwave.data.Settings
+import com.fearmikey.takwave.data.restartChangesFrom
 import com.fearmikey.takwave.data.label
 import com.fearmikey.takwave.engine.RadioStatus
 import com.fearmikey.takwave.ptt.SerialDevices
@@ -111,7 +112,7 @@ enum class SettingsPage(val title: String) {
 @Composable
 fun SettingsScreen(container: AppContainer, settings: Settings, status: RadioStatus, onOpen: (SettingsPage) -> Unit) {
     val scope = rememberCoroutineScope()
-    SettingsColumn(status, settings.startProblem) {
+    SettingsColumn(status, settings) {
         for (page in SettingsPage.entries) {
             val (summary, attention) = page.summary(settings)
             CategoryRow(page.title, summary, attention) { onOpen(page) }
@@ -191,9 +192,19 @@ private fun SettingsPage.summary(s: Settings): Pair<String, Boolean> = when (thi
         } to (s.encryption != EncryptionMode.OFF)
 }
 
-/** Scrolling column for the Settings screens, with the restart prompt on top while the gateway runs. */
+/**
+ * Scrolling column for the Settings screens. While the gateway runs, a card on top says that
+ * changes apply at once, or names the saved changes that only take effect after a restart and
+ * offers the restart (DECISIONS 177). [keysNeedRestart]: the page also changes things the
+ * settings do not show (imported key files), so the restart stays on offer.
+ */
 @Composable
-private fun SettingsColumn(status: RadioStatus, startProblem: String? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun SettingsColumn(
+    status: RadioStatus,
+    settings: Settings,
+    keysNeedRestart: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val context = LocalContext.current
     val scroll = rememberScrollState()
     Column(
@@ -204,11 +215,34 @@ private fun SettingsColumn(status: RadioStatus, startProblem: String? = null, co
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         if (status.running) {
-            Section("Service is running") {
-                Text("Changes take effect the next time the gateway starts.", style = MaterialTheme.typography.bodyMedium)
-                startProblem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = WarnAmber, modifier = Modifier.padding(top = 4.dp)) }
-                Spacer(Modifier.height(8.dp))
-                Button(enabled = startProblem == null, onClick = { TakwaveService.restart(context) }) { Text("Restart gateway now") }
+            val pending = status.settings?.let { settings.restartChangesFrom(it) } ?: emptyList()
+            val startProblem = settings.startProblem
+            if (pending.isEmpty() && !keysNeedRestart) {
+                Section("Service is running") {
+                    Text(
+                        "Changes take effect right away. Changes that need a restart (radio, ports, callsign, encryption) are listed here.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            } else {
+                Section("Restart to apply") {
+                    if (pending.isNotEmpty()) {
+                        Text(
+                            "Saved. These take effect the next time the gateway starts: ${pending.joinToString(", ")}.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    if (keysNeedRestart) {
+                        Text(
+                            "Encryption changes, including imported keys, take effect the next time the gateway starts.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    startProblem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = WarnAmber, modifier = Modifier.padding(top = 4.dp)) }
+                    Spacer(Modifier.height(8.dp))
+                    Button(enabled = startProblem == null, onClick = { TakwaveService.restart(context) }) { Text("Restart gateway now") }
+                }
             }
         }
         content()
@@ -241,7 +275,7 @@ private fun CategoryRow(title: String, summary: String, attention: Boolean, onCl
 
 @Composable
 private fun StationPage(container: AppContainer, settings: Settings, status: RadioStatus, update: ((Settings) -> Settings) -> Unit) {
-    SettingsColumn(status, settings.startProblem) {
+    SettingsColumn(status, settings) {
         Section("Station", info = HelpText.CALLSIGN) {
             TextSetting(
                 label = "Callsign (required)",
@@ -298,7 +332,7 @@ private fun RadioPage(
     update: ((Settings) -> Settings) -> Unit,
 ) {
     val deviceTick = rememberDeviceTick()
-    SettingsColumn(status, settings.startProblem) {
+    SettingsColumn(status, settings) {
         Section("Radio guide", info = HelpText.RADIO_GUIDE) {
             Text(
                 "Recommended band, channel width and frequencies for 2 m / 70 cm amateur or business band, based on " +
@@ -420,7 +454,7 @@ private fun RadioPage(
 
 @Composable
 private fun ChannelPage(settings: Settings, status: RadioStatus, update: ((Settings) -> Settings) -> Unit) {
-    SettingsColumn(status, settings.startProblem) {
+    SettingsColumn(status, settings) {
         if (settings.backend == ModemBackend.SOFT) {
             Section("Error correction (FX.25)", info = HelpText.FX25) {
                 ChoiceSetting(Fx25Mode.entries.map { it to it.label }, settings.fx25) { v -> update { it.copy(fx25 = v) } }
@@ -512,12 +546,25 @@ private fun ChannelPage(settings: Settings, status: RadioStatus, update: ((Setti
                 )
             }
         }
+
+        Section("Receipts", info = HelpText.RECEIPTS) {
+            SwitchSetting(
+                "Confirm alerts I hear",
+                "Send one short receipt when you hear another station's emergency alert, so its sender knows who heard it.",
+                settings.alertReceipts,
+            ) { v -> update { it.copy(alertReceipts = v) } }
+            SwitchSetting(
+                "Confirm chat messages",
+                "Send a receipt for chat to everyone or to you. Several messages share one receipt. Uses some air time.",
+                settings.chatReceipts,
+            ) { v -> update { it.copy(chatReceipts = v) } }
+        }
     }
 }
 
 @Composable
 private fun SecurityPage(container: AppContainer, settings: Settings, status: RadioStatus, update: ((Settings) -> Settings) -> Unit) {
-    SettingsColumn(status, settings.startProblem) {
+    SettingsColumn(status, settings, keysNeedRestart = settings.encryption != EncryptionMode.OFF) {
         Section("Encryption", info = HelpText.ENCRYPTION) {
             WarningCard(
                 "Encryption is NOT permitted on amateur radio frequencies. Leave this Off unless you are operating " +

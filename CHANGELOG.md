@@ -23,10 +23,34 @@ All notable changes to TAKwave are recorded here. The format follows
   not a TAKwave profile is reported and ignored. The code is read on the phone with ZXing and
   CameraX (both open source); frames are never stored. Phones without a camera still install
   the app and simply don't show the button.
+- **After-action export.** "Export session" under the Heard list on Status (and Export on the
+  Log screen) writes the stations heard since the gateway last started, with their position
+  tracks and times, as GPX or KML (opens in ATAK and Google Earth), and the packet log as CSV.
+  Share the file or save it to a folder; it is made on the phone, with no network use. Your
+  own track is included when your position is known, relayed store-and-forward copies are
+  marked, and keys or settings are never included. Up to 500 positions are kept per station.
+- **Alert receipts: the person who raised an alert sees who heard it.** When TAKwave hears
+  another station's emergency alert (911, Ring The Bell, In Contact...), it sends one short
+  receipt a few seconds later with your ATAK callsign and position. The author's Status alert
+  card lists who heard it, the packet log says "BRAVO (N0BBB) heard your 911 Alert, 3.0 km NE",
+  and ATAK shows the same line in All Chat Rooms from "TAKwave". On by default ("Confirm alerts
+  I hear" under Settings > Channel > Receipts). The alert itself still repeats until canceled.
+- **Chat delivery receipts (opt-in).** With "Confirm chat messages" on, stations confirm chat for
+  All Chat Rooms or addressed to them, several messages per receipt. The sender sees who received
+  each message under "My chat messages" on Status and in the log, ATAK is sent a delivered
+  receipt for the message, and store and forward stops re-sending a message to stations that
+  confirmed it. Off by default because every receipt costs air time.
+- **Over-air: new message type 5 (Receipt).** Additive, no protocol version change: older TAKwave
+  versions ignore receipts. See docs/PROTOCOL.md 4.6.
+- **Most settings take effect without restarting the gateway.** Position report timing, store
+  and forward, TXDELAY, TXTAIL, TX audio level, TX timeout, channel access, FX.25 and time slots
+  now apply from the next report, repeat or transmission while the gateway runs; a transmission
+  already on the air finishes with the old values. The log lists what was applied. Settings
+  shows "Restart to apply" with a "Restart gateway now" button only when a change needs a
+  restart (radio, devices, TAK port, callsign, encryption), and names those changes.
 - **TX audio level and TXDELAY on the Calibrate screen.** Set the level with a slider right
-  under the test tone buttons instead of going back to Settings. While the gateway runs, a
-  "Restart gateway now" button appears after a change, since the gateway reads the level when
-  it starts.
+  under the test tone buttons instead of going back to Settings. The next tone uses the new
+  level at once, and the log line of each tone shows the level it was sent at.
 - **Status shows where LAN clients connect.** With "Allow LAN clients" on, the ATAK connection
   card lists this phone's network addresses (for example 192.168.43.1:8099) instead of 0.0.0.0.
 - **A warning for placeholder callsigns.** N0CALL (and NOCALL, MYCALL) is flagged on Status, in
@@ -76,6 +100,7 @@ All notable changes to TAKwave are recorded here. The format follows
 - **"Send test PLI" no longer puts a marker off West Africa.** Without a known position it was
   sent as 0,0 and showed on every teammate's map; it is now refused with a message until ATAK
   has reported a position.
+  The Calibrate screen no longer says it is sent at 0,0 without a position.
 - **Time slot line says when the slot came from the callsign** also when the slot number set
   by hand is larger than the number of slots.
 - **The transmitter is never keyed after the gateway stops, and a stop or TX timeout during
