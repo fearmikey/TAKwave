@@ -481,6 +481,7 @@ private fun CallsignPage(settings: Settings, update: ((Settings) -> Settings) ->
             onChange = { v -> update { it.copy(callsign = v) } },
             filter = { it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(6) },
         )
+        PlaceholderCallsignNote(settings.callsign)
         IntSetting("SSID", settings.ssid, 0..15) { v -> update { it.copy(ssid = v) } }
         Text("If you run only one station, leave the SSID at 0.", style = MaterialTheme.typography.bodySmall)
     }
@@ -514,7 +515,12 @@ private fun DonePage(settings: Settings, setup: RadioSetup?) {
     StepHeader("All set", "TAKwave is configured. Here is what you chose and what to do next.")
     Section("Your setup") {
         Text("Station: ${settings.address ?: "no callsign"}", style = MaterialTheme.typography.bodyMedium)
-        Text("Radio: ${setup?.label ?: "not chosen"}", style = MaterialTheme.typography.bodyMedium)
+        PlaceholderCallsignNote(settings.callsign)
+        // A digital radio's own page can change the radio type after the pick (D-STAR to Kenwood NX),
+        // so its line comes from the settings, not from the pick.
+        if (settings.backend != ModemBackend.SERIAL_DATA) {
+            Text("Radio: ${setup?.label ?: "not chosen"}", style = MaterialTheme.typography.bodyMedium)
+        }
         if (settings.backend == ModemBackend.SOFT) {
             Text("PTT: ${settings.pttMethod.label}", style = MaterialTheme.typography.bodyMedium)
         } else if (settings.backend == ModemBackend.KISS_BLUETOOTH) {
@@ -533,7 +539,7 @@ private fun DonePage(settings: Settings, setup: RadioSetup?) {
                 style = MaterialTheme.typography.bodyMedium,
             )
         } else if (settings.backend == ModemBackend.SERIAL_DATA) {
-            Text(settings.serialRadioProblem ?: settings.serialRadioSummary, style = MaterialTheme.typography.bodyMedium)
+            Text("Radio: " + (settings.serialRadioProblem ?: settings.serialRadioSummary), style = MaterialTheme.typography.bodyMedium)
         } else {
             Text("TNC: ${settings.kissHost}:${settings.kissPort}", style = MaterialTheme.typography.bodyMedium)
         }
