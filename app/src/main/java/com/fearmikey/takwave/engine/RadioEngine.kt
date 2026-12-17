@@ -9,22 +9,23 @@ import androidx.core.content.ContextCompat
 import com.fearmikey.takwave.audio.AndroidAudioSink
 import com.fearmikey.takwave.audio.AndroidAudioSource
 import com.fearmikey.takwave.audio.AudioDevices
+import com.fearmikey.takwave.container
 import com.fearmikey.takwave.core.codec.PacketCodec
 import com.fearmikey.takwave.core.codec.PayloadCipher
 import com.fearmikey.takwave.core.codec.PliMessage
+import com.fearmikey.takwave.core.codec.ReceiptMessage
 import com.fearmikey.takwave.core.codec.Role
 import com.fearmikey.takwave.core.codec.Team
 import com.fearmikey.takwave.core.gateway.Gateway
 import com.fearmikey.takwave.core.gateway.NoteThrottle
 import com.fearmikey.takwave.core.gateway.RxKind
 import com.fearmikey.takwave.core.gateway.TxKind
-import com.fearmikey.takwave.core.sched.RepeatConfig
+import com.fearmikey.takwave.core.sched.ReceiptConfig
 import com.fearmikey.takwave.core.gateway.summary
 import com.fearmikey.takwave.core.io.FrameTransport
 import com.fearmikey.takwave.core.io.KissLink
 import com.fearmikey.takwave.core.io.KissStreamTransport
 import com.fearmikey.takwave.core.io.KissTcpTransport
-import com.fearmikey.takwave.core.io.ModemConfig
 import com.fearmikey.takwave.core.io.NoPtt
 import com.fearmikey.takwave.core.io.P25DataConfig
 import com.fearmikey.takwave.core.io.P25DataTransport
@@ -37,7 +38,6 @@ import com.fearmikey.takwave.core.io.SoftModemTransport
 import com.fearmikey.takwave.core.modem.AfskModulator
 import com.fearmikey.takwave.core.modem.Bell202
 import com.fearmikey.takwave.core.sched.Clock
-import com.fearmikey.takwave.core.sched.PliConfig
 import com.fearmikey.takwave.core.sched.SlotConfig
 import com.fearmikey.takwave.core.sched.SlotSchedule
 import com.fearmikey.takwave.core.stats.ChannelEvent
@@ -52,6 +52,10 @@ import com.fearmikey.takwave.data.PttMethod
 import com.fearmikey.takwave.data.SerialLinkKind
 import com.fearmikey.takwave.data.label
 import com.fearmikey.takwave.data.Settings
+import com.fearmikey.takwave.data.liveTuning
+import com.fearmikey.takwave.data.withLiveTuning
+import com.fearmikey.takwave.core.settings.LiveTuning
+import kotlin.math.roundToInt
 import com.fearmikey.takwave.net.CotServer
 import com.fearmikey.takwave.data.BluetoothKissLink
 import com.fearmikey.takwave.ptt.BleKissLink
@@ -80,20 +84,31 @@ enum class CalibrationTone { MARK, SPACE, ALTERNATING }
  * radio --> FrameTransport listener --> Gateway.onRfFrame --> CotServer.sendToAll --> TAK clients
  * ```
  *
- * Built by the foreground service with a snapshot of the settings; to apply new settings the
- * service is restarted. Nothing here runs on the main thread except [start] and [stop], which
- * only spawn or signal threads.
+ * Built by the foreground service with a snapshot of the settings. Settings that are safe to change
+ * while running reach it through [applyLiveSettings]; the rest take effect when the service is
+ * restarted (DECISIONS 176). Nothing here runs on the main thread except [start], [stop] and
+ * [applyLiveSettings], which only spawn or signal threads or hand values over.
  */
 class RadioEngine(
     private val context: Context,
-    private val settings: Settings,
+    startSettings: Settings,
     private val status: MutableStateFlow<RadioStatus>,
     private val log: PacketLog,
     private val keyFiles: KeyFiles,
     private val stateFile: StateFile,
-    /** Writes a change to the stored settings (what auto-detection learned); the running engine keeps its snapshot. */
+    /** Writes a change to the stored settings (what auto-detection learned). */
     private val saveSettings: ((Settings) -> Settings) -> Unit = {},
 ) {
+    /**
+     * The settings this run uses: the snapshot it started with, with the live values
+     * ([liveTuning]) as last applied and what auto-detection learned. Start-only values never
+     * change here, so the radio, ports and callsign stay what the gateway was built with.
+     */
+    @Volatile private var settings: Settings = startSettings
+
+    /** Orders changes to [settings] and keeps them from racing the start thread wiring the parts up. */
+    private val liveLock = Any()
+
     /** Correction added to the phone clock to get GNSS time; 0 until a GNSS time is available. */
     @Volatile private var clockOffsetMs = 0L
     @Volatile private var timeInfo = ""
@@ -118,10 +133,10 @@ class RadioEngine(
     private var startDone = false
     private val warnings = ArrayList<String>()
 
-    private var gateway: Gateway? = null
+    @Volatile private var gateway: Gateway? = null
     @Volatile private var server: CotServer? = null
     @Volatile private var transport: FrameTransport? = null
-    private var softModem: SoftModemTransport? = null
+    @Volatile private var softModem: SoftModemTransport? = null
     /** The KISS link (TCP or Bluetooth) when a TNC is the backend, to show whether it is up. */
     @Volatile private var kiss: KissStreamTransport? = null
     /** The digital radio's IP data link (P25 or MOTOTRBO) when that is the backend, to show whether it is up. */
@@ -145,6 +160,8 @@ class RadioEngine(
     private var repeatInfo = ""
 
     private val stats = ChannelStats(Clock.SYSTEM)
+    /** Stations and positions heard this session, for the after-action export (outlives the engine). */
+    private val session = context.container.session
     private var lastSampleMs = 0L
     private var lastFecRecovered = 0L
     private var lastQueueDropped = 0
@@ -157,7 +174,8 @@ class RadioEngine(
     /** Brings everything up on a worker thread (opening audio and USB can block). */
     fun start() {
         running = true
-        status.value = RadioStatus(running = true, txTimeoutS = settings.txTimeoutS)
+        session.reset(System.currentTimeMillis(), settings.address?.toString())
+        status.value = RadioStatus(running = true, txTimeoutS = settings.txTimeoutS, settings = settings)
         Thread({ startBlocking() }, "takwave-start").start()
     }
 
@@ -189,33 +207,20 @@ class RadioEngine(
                 )
             }
             cipherInfo = (crypto?.description ?: "") + if (hideSource) ", callsign hidden" else ""
+            // A live change that lands while the parts are built is handed over once they are wired up.
+            val builtWith = settings.liveTuning
             val gw = Gateway(
                 clock = Clock.SYSTEM,
                 source = if (canTransmit) address else null,
                 codec = PacketCodec(crypto),
-                pliConfig = PliConfig(
-                    baseIntervalS = settings.pliBaseS,
-                    minIntervalS = settings.pliMinS,
-                    distanceM = settings.pliDistanceM.toDouble(),
-                    headingDeg = settings.pliHeadingDeg,
-                ),
-                repeatConfig = RepeatConfig(
-                    resendOwn = settings.resendOwn,
-                    relay = settings.relay,
-                    holdMs = settings.repeatHoldMin * 60_000L,
-                    maxRepeats = settings.repeatMax,
-                    minGapMs = settings.repeatGapS * 1000L,
-                    budgetPer10Min = settings.repeatBudget,
-                ),
+                pliConfig = builtWith.pliConfig(),
+                repeatConfig = builtWith.repeatConfig(),
                 hideSource = hideSource,
+                receiptConfig = ReceiptConfig(alerts = settings.alertReceipts, chat = settings.chatReceipts),
             )
             gateway = gw
             restoreState(gw)
-            repeatInfo = when {
-                settings.relay -> "Store and forward: relay station"
-                settings.resendOwn -> "Store and forward: own messages"
-                else -> ""
-            }
+            repeatInfo = repeatInfoText()
             if (settings.relay) {
                 info(
                     "Relay on: chat and markers heard from other stations are passed on, at most " +
@@ -266,6 +271,7 @@ class RadioEngine(
                 }
                 tickThread = Thread({ tickLoop() }, "takwave-status").apply { isDaemon = true; start() }
             }
+            synchronized(liveLock) { if (settings.liveTuning != builtWith) pushLiveSettings(builtWith) }
             info("Gateway started as ${address ?: "(no callsign)"}; $backendInfo")
             if (tr != null && softModem == null) {
                 info(
@@ -333,23 +339,12 @@ class RadioEngine(
         }
         val source = AndroidAudioSource(context, input).also { audioSource = it }
         val sink = AndroidAudioSink(output).also { audioSink = it }
-        backendInfo = "Soft modem, PTT: ${settings.pttMethod.label}" +
-            if (settings.fx25 != Fx25Mode.OFF) ", FX.25 (${settings.fx25.checkBytes} check bytes)" else ""
+        backendInfo = softModemInfo()
         val slots = if (settings.slotted) buildSlots() else null
         return SoftModemTransport(
             source, sink, ptt,
             clock = radioClock,
-            config = ModemConfig(
-                slots = slots,
-                txDelayMs = settings.txDelayMs,
-                txTailMs = settings.txTailMs,
-                amplitude = settings.txLevel / 100.0,
-                slotTimeMs = settings.slotTimeMs,
-                persistence = settings.persistence,
-                energyThreshold = settings.energyThreshold / 100f,
-                txTimeoutMs = settings.txTimeoutS * 1000,
-                fx25CheckBytes = settings.fx25.checkBytes,
-            ),
+            config = settings.liveTuning.modemConfig(slots),
             // A failed input (USB sound card unplugged, microphone taken) is opened again, preferring the chosen device.
             reopenSource = {
                 AndroidAudioSource(context, AudioDevices.findInput(context, settings.inputDevice)).also { audioSource = it }
@@ -467,7 +462,7 @@ class RadioEngine(
                 if (settings.p25AutoDetect && (before.p25LocalIp != localText || before.p25RadioIp != radioText)) {
                     known.set(before.copy(p25LocalIp = localText, p25RadioIp = radioText))
                     info("P25 radio: saved the negotiated addresses (phone $localText, radio $radioText).")
-                    saveSettings { it.copy(p25LocalIp = localText, p25RadioIp = radioText) }
+                    saveLearned { it.copy(p25LocalIp = localText, p25RadioIp = radioText) }
                 }
             },
         ) {
@@ -500,7 +495,7 @@ class RadioEngine(
                         "P25 radio detected: ${found.framing.name}" + (if (bluetooth) " over Bluetooth" else " at ${found.baud} baud") +
                             (found.radioAddress?.let { ", radio at ${Ipv4.format(it)}" } ?: "") + ". Saved.",
                     )
-                    saveSettings { it.withP25Detected(found) }
+                    saveLearned { it.withP25Detected(found) }
                 }
                 // Many Bluetooth serial adapters need a moment before they accept the next connection.
                 if (bluetooth) Thread.sleep(BT_REOPEN_DELAY_MS)
@@ -553,7 +548,7 @@ class RadioEngine(
                 if (settings.dmrAutoAddresses && (before.dmrLocalIp != localText || before.dmrRadioIp != radioText)) {
                     known.set(before.copy(dmrLocalIp = localText, dmrRadioIp = radioText))
                     info("$make radio: saved the addresses it handed out (phone $localText, radio $radioText).")
-                    saveSettings { it.copy(dmrLocalIp = localText, dmrRadioIp = radioText) }
+                    saveLearned { it.copy(dmrLocalIp = localText, dmrRadioIp = radioText) }
                 }
             },
         ) {
@@ -689,6 +684,7 @@ class RadioEngine(
     private fun onRfFrame(frame: ByteArray) {
         val gw = gateway ?: return
         val outcome = gw.onRfFrame(frame)
+        session.onRfOutcome(outcome, System.currentTimeMillis())
         val hex = PacketCodec.toHex(frame)
         if (outcome.xml != null && outcome.message != null) {
             val lock = when {
@@ -704,6 +700,15 @@ class RadioEngine(
             }
             log.add(LogKind.RX, "${outcome.source}: ${outcome.message!!.summary()}$lock$via$age", hex, frame.size)
             server?.sendToAll(outcome.xml!!)
+        } else if (outcome.message is ReceiptMessage && outcome.kind != RxKind.INVALID) {
+            // A receipt: for this station's own alert or chat, say who confirmed what, here and in ATAK.
+            val lock = if (outcome.encrypted) " [encrypted]" else ""
+            val note = outcome.note?.let { " ($it)" } ?: ""
+            log.add(LogKind.RX, "${outcome.source}: ${outcome.message!!.summary()}$lock$note", hex, frame.size)
+            for (n in outcome.notices) {
+                info(n.text)
+                n.xml?.let { server?.sendToAll(it) }
+            }
         } else {
             log.add(LogKind.RX, "${outcome.source ?: "?"}: dropped (${outcome.note})", hex, frame.size)
         }
@@ -844,6 +849,7 @@ class RadioEngine(
         if (settings.slotted && settings.timeSource == TimeSource.GNSS && softModem != null) updateGnssOffset()
         val tr = transport
         val gw = gateway
+        gw?.localPosition?.let { session.onOwnPosition(it.first, it.second, System.currentTimeMillis()) }
         status.value = RadioStatus(
             running = running,
             clients = server?.clientCount ?: 0,
@@ -869,9 +875,72 @@ class RadioEngine(
             warnings = synchronized(warnings) { warnings.toList() } + listOfNotNull(softModem?.inputProblem),
             ownAlerts = gw?.ownAlerts() ?: emptyList(),
             heardAlerts = gw?.heardAlerts() ?: emptyList(),
+            alertHeardBy = gw?.alertHeardBy() ?: emptyMap(),
+            // Own chat messages and who confirmed them, while chat receipts are on or someone confirmed one.
+            chatDeliveries = gw?.chatDeliveries()
+                ?.takeIf { list -> settings.chatReceipts || list.any { it.deliveredTo.isNotEmpty() } }
+                ?.take(STATUS_CHATS) ?: emptyList(),
             health = stats.snapshot(),
+            settings = settings,
         )
     }
+
+    // ---- Live settings (DECISIONS 176-178) ----
+
+    /**
+     * Applies what the operator changed in [saved] (the stored settings, passed on every change)
+     * that is safe to change while running ([liveTuning]): the next PLI decision, repeat,
+     * transmission and calibration tone use it; one already on the air keeps its values.
+     * Start-only settings are left as the gateway started; the Settings screen asks for a restart.
+     */
+    fun applyLiveSettings(saved: Settings) {
+        synchronized(liveLock) {
+            val before = settings.liveTuning
+            val after = saved.liveTuning
+            if (after == before) return
+            settings = settings.withLiveTuning(after)
+            val dropped = pushLiveSettings(before)
+            info(
+                "Applied without restart: " + after.changesFrom(before).joinToString("; ") +
+                    if (dropped > 0) ". $dropped held message(s) no longer allowed were dropped." else ".",
+            )
+        }
+    }
+
+    /**
+     * Hands the live values in [settings] to the parts built so far; [before] is what they had, to
+     * tell whether the time slots changed. Returns how many held messages were dropped. Called
+     * with [liveLock] held.
+     */
+    private fun pushLiveSettings(before: LiveTuning): Int {
+        val now = settings.liveTuning
+        val dropped = gateway?.reconfigure(now.pliConfig(), now.repeatConfig()) ?: 0
+        repeatInfo = repeatInfoText()
+        softModem?.let { modem ->
+            val slots = if (!now.slotsChangedFrom(before)) modem.config.slots else {
+                slotInfo = ""
+                if (settings.slotted) buildSlots() else null
+            }
+            modem.reconfigure(now.modemConfig(slots))
+            backendInfo = softModemInfo()
+        }
+        return dropped
+    }
+
+    /** Stores what auto-detection learned, and records it as what this run uses (not a change waiting for a restart). */
+    private fun saveLearned(transform: (Settings) -> Settings) {
+        synchronized(liveLock) { settings = transform(settings) }
+        saveSettings(transform)
+    }
+
+    private fun repeatInfoText(): String = when {
+        settings.relay -> "Store and forward: relay station"
+        settings.resendOwn -> "Store and forward: own messages"
+        else -> ""
+    }
+
+    private fun softModemInfo(): String = "Soft modem, PTT: ${settings.pttMethod.label}" +
+        if (settings.fx25 != Fx25Mode.OFF) ", FX.25 (${settings.fx25.checkBytes} check bytes)" else ""
 
     // ---- Calibration ----
 
@@ -891,7 +960,7 @@ class RadioEngine(
                 CalibrationTone.SPACE -> modulator.tone(Bell202.SPACE_HZ, ms, amplitude)
                 CalibrationTone.ALTERNATING -> modulator.alternatingTones(ms, amplitude)
             }
-            if (modem.sendRaw(audio)) log.add(LogKind.TX, "Calibration tone ${tone.name} for ${ms / 1000} s")
+            if (modem.sendRaw(audio)) log.add(LogKind.TX, "Calibration tone ${tone.name} for ${ms / 1000} s at ${(amplitude * 100).roundToInt()}% level")
             else log.add(LogKind.ERROR, "Calibration tone failed: ${modem.lastError}")
         }, "takwave-tone").start()
     }
@@ -1005,6 +1074,8 @@ class RadioEngine(
     private companion object {
         const val TAG = "TAKwave"
         const val IDLE_POLL_MS = 100L
+        /** Own chat messages listed with their receipts on the Status screen. */
+        const val STATUS_CHATS = 5
 
         /** Pause after a failed send before the next try, so a failing link is not hammered. */
         const val TX_RETRY_MS = 2_000L

@@ -158,6 +158,54 @@ data class EmergencyMessage(
     }
 }
 
+/** What a [ReceiptMessage] confirms. The code is on the air; never renumber, only append. */
+enum class ReceiptKind(val code: Int, val label: String) {
+    /** The sending station heard these emergency alerts (ids are short ids of alert uids). */
+    ALERT_HEARD(1, "alert heard"),
+    /** The sending station received these chat messages (ids are short ids of message ids). */
+    CHAT_DELIVERED(2, "chat delivered"),
+    ;
+
+    companion object {
+        fun fromCode(code: Int): ReceiptKind? = entries.firstOrNull { it.code == code }
+    }
+}
+
+/**
+ * A receipt (PROTOCOL.md 4.6): "I heard these alerts" or "I received these chat messages".
+ * It names what it confirms by [shortId]s, never by full ids, to stay small. A receipt is never
+ * repeated, relayed or answered with another receipt.
+ *
+ * @param ids short ids ([shortId]) of the confirmed alert uids or chat message ids, 1 to [MAX_IDS]
+ * @param callsign the receiving station's TAK callsign, when known (alert receipts)
+ * @param latE7 the receiving station's position, when known (alert receipts); set with [lonE7]
+ */
+data class ReceiptMessage(
+    val kind: ReceiptKind,
+    val ids: List<Int>,
+    val callsign: String? = null,
+    val latE7: Int? = null,
+    val lonE7: Int? = null,
+) : TakMessage {
+    override val key: String get() = "${kind.code}:" + ids.joinToString(",")
+    val hasPosition: Boolean get() = latE7 != null && lonE7 != null
+
+    companion object {
+        /** Most ids one receipt carries. */
+        const val MAX_IDS = 16
+
+        /**
+         * The 4-byte short id of an alert uid or chat message id: the first four bytes of the
+         * SHA-256 of its UTF-8 bytes, big-endian. Collisions are possible and harmless (DECISIONS 173).
+         */
+        fun shortId(id: String): Int {
+            val h = java.security.MessageDigest.getInstance("SHA-256").digest(id.toByteArray(Charsets.UTF_8))
+            return ((h[0].toInt() and 0xFF) shl 24) or ((h[1].toInt() and 0xFF) shl 16) or
+                ((h[2].toInt() and 0xFF) shl 8) or (h[3].toInt() and 0xFF)
+        }
+    }
+}
+
 /** Outcome of decoding an over-air payload. Decoding never throws. */
 sealed interface DecodeResult {
     /**

@@ -42,9 +42,9 @@ class SoftModemTransport(
     private val source: AudioSource,
     private val sink: AudioSink,
     private val ptt: Ptt,
-    private val config: ModemConfig = ModemConfig(),
+    config: ModemConfig = ModemConfig(),
     /** Time source for slot timing; pass a GNSS-disciplined clock when one is available. */
-    clock: Clock = Clock.SYSTEM,
+    private val clock: Clock = Clock.SYSTEM,
     /**
      * Opens the audio input again after it failed (a USB sound card unplugged, the input taken by
      * another app). Null means a failed input stays down until the gateway is restarted.
@@ -58,12 +58,13 @@ class SoftModemTransport(
     private val modulator = AfskModulator()
     @Volatile private var listener: FrameListener? = null
     private val demodulator = AfskDemodulator { frame -> listener?.onFrame(frame) }
-    private val access = ChannelAccess(
-        slotTimeMs = config.slotTimeMs,
-        persistence = config.persistence,
-        slots = config.slots?.let { SlotSchedule(it) },
-        clock = clock,
-    ) { channelBusy() }
+
+    /** Changed while running with [reconfigure]; each transmission reads it once when it starts. */
+    @Volatile
+    var config: ModemConfig = config
+        private set
+
+    @Volatile private var access = channelAccess(config)
     private val watchdog = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "takwave-tx-watchdog").apply { isDaemon = true }
     }
@@ -204,15 +205,36 @@ class SoftModemTransport(
 
     private fun describe(e: Exception): String = e.message ?: e.javaClass.simpleName
 
+    private fun channelAccess(c: ModemConfig) = ChannelAccess(
+        slotTimeMs = c.slotTimeMs,
+        persistence = c.persistence,
+        slots = c.slots?.let { SlotSchedule(it) },
+        clock = clock,
+    ) { channelBusy() }
+
+    /**
+     * Uses [newConfig] from the next transmission on (DECISIONS 176). One already on the air, or
+     * waiting for the channel, keeps the values it started with, including its TX timeout.
+     */
+    fun reconfigure(newConfig: ModemConfig) {
+        val old = config
+        if (newConfig.slotTimeMs != old.slotTimeMs || newConfig.persistence != old.persistence || newConfig.slots != old.slots) {
+            access = channelAccess(newConfig)
+        }
+        config = newConfig
+    }
+
     override fun send(frame: ByteArray): Boolean {
-        val audio = modulator.modulate(frame, config.txDelayMs, config.txTailMs, config.amplitude, config.fx25CheckBytes)
-        return transmit(audio, useCsma = true)
+        val cfg = config
+        val audio = modulator.modulate(frame, cfg.txDelayMs, cfg.txTailMs, cfg.amplitude, cfg.fx25CheckBytes)
+        return transmit(audio, useCsma = true, cfg)
     }
 
     /** Keys the transmitter and plays [audio] as-is (calibration tones). No channel access is done. */
-    fun sendRaw(audio: ShortArray): Boolean = transmit(audio, useCsma = false)
+    fun sendRaw(audio: ShortArray): Boolean = transmit(audio, useCsma = false, config)
 
-    private fun transmit(audio: ShortArray, useCsma: Boolean): Boolean {
+    private fun transmit(audio: ShortArray, useCsma: Boolean, config: ModemConfig): Boolean {
+        val channel = access
         val durationMs = audio.size * 1000L / Bell202.SAMPLE_RATE
         if (durationMs > config.txTimeoutMs) {
             lastError = "transmission of $durationMs ms exceeds the TX timeout of ${config.txTimeoutMs} ms"
@@ -223,7 +245,7 @@ class SoftModemTransport(
                 lastError = "transport is closed"
                 return false
             }
-            if (useCsma && !access.await(durationMs, config.maxChannelWaitMs)) {
+            if (useCsma && !channel.await(durationMs, config.maxChannelWaitMs)) {
                 lastError = "no clear transmit opportunity within ${config.maxChannelWaitMs} ms"
                 return false
             }

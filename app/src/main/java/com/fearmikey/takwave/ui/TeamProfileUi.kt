@@ -49,6 +49,7 @@ import com.fearmikey.takwave.AppContainer
 import com.fearmikey.takwave.core.profile.TeamProfile
 import com.fearmikey.takwave.data.EncryptionMode
 import com.fearmikey.takwave.data.Settings
+import com.fearmikey.takwave.data.restartChangesFrom
 import com.fearmikey.takwave.data.profileChanges
 import com.fearmikey.takwave.data.toTeamProfile
 import com.fearmikey.takwave.data.withTeamProfile
@@ -311,7 +312,8 @@ internal fun ProfileImportDialog(container: AppContainer, settings: Settings, te
                 }
                 if (changes.isNotEmpty()) {
                     Text(
-                        "Changes take effect the next time the gateway starts.",
+                        if (updated.restartChangesFrom(settings).isEmpty()) "Changes take effect right away."
+                        else "Some changes take effect the next time the gateway starts; the rest right away.",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 6.dp),
                     )

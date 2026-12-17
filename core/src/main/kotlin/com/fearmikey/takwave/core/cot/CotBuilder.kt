@@ -5,6 +5,7 @@ import com.fearmikey.takwave.core.codec.ChatMessage
 import com.fearmikey.takwave.core.codec.EmergencyMessage
 import com.fearmikey.takwave.core.codec.MarkerMessage
 import com.fearmikey.takwave.core.codec.PliMessage
+import com.fearmikey.takwave.core.codec.ReceiptMessage
 import com.fearmikey.takwave.core.codec.Role
 import com.fearmikey.takwave.core.codec.TakMessage
 import com.fearmikey.takwave.core.codec.Team
@@ -37,6 +38,8 @@ object CotBuilder {
         is ChatMessage -> chat(message, nowMs, originMs = originMs)
         is MarkerMessage -> marker(message, nowMs, originMs)
         is EmergencyMessage -> emergency(message, nowMs, originMs)
+        // A receipt is not shown as an event of its own; the gateway turns it into notices.
+        is ReceiptMessage -> throw IllegalArgumentException("a receipt has no CoT form")
     }
 
     /** Stale time is three reporting intervals after now, or five minutes when the interval is unknown. */
@@ -87,6 +90,31 @@ object CotBuilder {
         sb.append(RX_MARK).append("</detail></event>")
         return sb.toString()
     }
+
+    /**
+     * A GeoChat "delivered" receipt (`b-t-f-d`) for the local client's own message [m], laid out
+     * as ATAK-CIV's `GeoChatService` sends one: the event uid is the message id, which is all ATAK
+     * uses to find the message and mark it delivered. [receiver] names who confirmed it.
+     */
+    fun chatDelivered(m: ChatMessage, receiver: String, nowMs: Long): String {
+        val sb = StringBuilder(640)
+        openEvent(sb, m.messageId, TYPE_CHAT_DELIVERED, "m-g", nowMs, nowMs + DEFAULT_STALE_MS)
+        point(sb, 0.0, 0.0, null, null)
+        sb.append("<detail>")
+        sb.append("<__chatreceipt parent=\"RootContactGroup\" groupOwner=\"false\" messageId=\"").append(esc(m.messageId))
+            .append("\" chatroom=\"").append(esc(m.roomName))
+            .append("\" id=\"").append(esc(m.roomId))
+            .append("\" senderCallsign=\"").append(esc(receiver)).append("\">")
+        sb.append("<chatgrp uid0=\"").append(esc(m.senderUid))
+            .append("\" uid1=\"").append(esc(m.roomId))
+            .append("\" id=\"").append(esc(m.roomId)).append("\"/></__chatreceipt>")
+        sb.append("<link uid=\"").append(esc(m.senderUid)).append("\" type=\"a-f-G-U-C\" relation=\"p-p\"/>")
+        sb.append(RX_MARK).append("</detail></event>")
+        return sb.toString()
+    }
+
+    /** ATAK's GeoChat delivered receipt. */
+    const val TYPE_CHAT_DELIVERED = "b-t-f-d"
 
     /** Point marker. `<archive/>` keeps it on the map after the stale time passes. */
     fun marker(m: MarkerMessage, nowMs: Long, originMs: Long = nowMs): String {

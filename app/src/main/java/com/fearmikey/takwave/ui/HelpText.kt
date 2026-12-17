@@ -392,6 +392,16 @@ object HelpText {
             "could not be decoded, often a key or encryption mismatch.\n\n" +
             "Under Heard, the percentage after a station is the share of its position reports that arrived here."
 
+    const val SESSION_EXPORT =
+        "Export session writes what this station heard since the gateway last started: each station with " +
+            "its positions and the times they were heard, as GPX (map and GIS apps) or KML (ATAK, Google Earth), " +
+            "and the packet log as CSV or text.\n\n" +
+            "Your own track is included when your position is known. Markers and alerts passed on by a relay " +
+            "are marked as relayed copies. Up to 500 positions are kept per station; older ones are dropped first. " +
+            "The history is kept until the gateway starts again or the app is closed.\n\n" +
+            "The files are made on this phone. Share sends them to an app you pick; Save to puts them in a folder. " +
+            "Keys, passphrases and settings are never included."
+
     const val EMERGENCY =
         "When someone raises an alert in ATAK (911, Ring The Bell, In Contact), TAKwave sends it ahead of " +
             "all other traffic and repeats it every 30 seconds with the latest position until it is canceled " +
@@ -399,6 +409,23 @@ object HelpText {
             "Alerts heard from other stations appear here and in ATAK, and as a heads-up notification even when " +
             "ATAK is not connected. To silence that notification, turn off \"Emergency alerts heard\" in TAKwave's " +
             "notification settings in Android. Relay stations pass alerts on like chat."
+
+    const val RECEIPTS =
+        "Receipts are small packets that tell the sender that a message arrived.\n\n" +
+            "Confirm alerts I hear: when TAKwave hears another station's emergency alert, it sends one short receipt, " +
+            "a few seconds later at random so that several stations do not transmit at once. It is sent once per alert, " +
+            "and again only after the alert was canceled and raised again (or after 10 minutes without hearing it). The " +
+            "receipt carries your ATAK callsign and position. The person who raised the alert then sees who heard it, " +
+            "how far away and in which direction: on TAKwave's Status screen, in the packet log, and in ATAK's All Chat " +
+            "Rooms as a line from \"TAKwave\". Their alert keeps repeating until they cancel it.\n\n" +
+            "Confirm chat messages: off by default. Chat for All Chat Rooms or addressed to you is confirmed; several " +
+            "messages share one receipt sent within about 10 seconds, and at most one receipt goes out every 15 " +
+            "seconds. The sender sees who received each message on Status and in the log, and ATAK marks the message " +
+            "delivered. Store and forward then never sends that message to you again, which saves more air time than " +
+            "the receipt costs when stations are often silent.\n\n" +
+            "A receipt takes about half a second of air time. Receipts are never relayed, never answered, and only " +
+            "sent with the same protection (clear or encrypted) as the message they confirm. Every station must run a " +
+            "TAKwave version that knows receipts to read them; older versions ignore them."
 
     const val RADIO_GUIDE =
         "The radio guide suggests a band, channel width and frequencies for your license and terrain, and the " +
