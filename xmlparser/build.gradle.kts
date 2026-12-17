@@ -29,3 +29,11 @@ tasks.jar {
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
 }
+
+// Publish only the jar. By default java-library also offers a "classes" variant (the compiled
+// classes directory, which is empty here because the parser lives only in the repackaged jar),
+// and AGP's debug build picks that one: the debug APK then had no kXML at all and crashed with
+// NoClassDefFoundError on the first CoT event. scripts/check-apk-classes.sh guards this in CI.
+listOf("runtimeElements", "apiElements").forEach {
+    configurations.named(it) { outgoing.variants.clear() }
+}
