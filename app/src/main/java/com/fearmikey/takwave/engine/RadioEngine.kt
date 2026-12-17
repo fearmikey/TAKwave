@@ -74,7 +74,8 @@ enum class CalibrationTone { MARK, SPACE, ALTERNATING }
  * ```
  * TAK client --TCP--> CotServer --> Gateway.onClientEvent --> scheduler / queue
  *                                                                  |
- *                              tx thread: Gateway.pollFrame --> FrameTransport.send --> radio
+ *                              tx thread: Gateway.nextFrame --> FrameTransport.send --> radio
+ *                                         (Gateway.onSent, or onSendFailed puts it back)
  * radio --> FrameTransport listener --> Gateway.onRfFrame --> CotServer.sendToAll --> TAK clients
  * ```
  *
@@ -702,14 +703,26 @@ class RadioEngine(
     }
 
     private fun transmitLoop(gw: Gateway, tr: FrameTransport) {
+        var waitingNoted = false
         while (running) {
             try {
-                val item = if (pttLost) null else gw.pollFrame()
+                // While the TNC or radio link is down, traffic stays queued (within its age limit) instead of failing.
+                if (!tr.linkUp) {
+                    if (!waitingNoted && gw.queueDepth > 0) {
+                        waitingNoted = true
+                        info("Link is down: ${gw.queueDepth} message(s) waiting to send. They go out when it is back, if not older than 2 minutes.")
+                    }
+                    Thread.sleep(IDLE_POLL_MS)
+                    continue
+                }
+                waitingNoted = false
+                val item = if (pttLost) null else gw.nextFrame()
                 if (item == null) {
                     Thread.sleep(IDLE_POLL_MS)
                     continue
                 }
                 if (tr.send(item.frame)) {
+                    gw.onSent(item)
                     stats.recordTx(tr.lastAirtimeMs, repeat = item.kind != TxKind.NEW)
                     val prefix = when (item.kind) {
                         TxKind.NEW -> ""
@@ -719,8 +732,10 @@ class RadioEngine(
                     log.add(LogKind.TX, prefix + item.message.summary(), PacketCodec.toHex(item.frame), item.frame.size)
                 } else {
                     stats.count(ChannelEvent.TX_FAILED)
-                    log.add(LogKind.ERROR, "TX failed: ${tr.lastError} (${item.message.summary()})")
-                    Thread.sleep(IDLE_POLL_MS)
+                    val retry = gw.onSendFailed(item)
+                    val outcome = if (retry) "will try again" else "dropped"
+                    log.add(LogKind.ERROR, "TX failed: ${tr.lastError} (${item.message.summary()}); $outcome")
+                    Thread.sleep(TX_RETRY_MS)
                 }
             } catch (e: InterruptedException) {
                 return
@@ -962,6 +977,9 @@ class RadioEngine(
     private companion object {
         const val TAG = "TAKwave"
         const val IDLE_POLL_MS = 100L
+
+        /** Pause after a failed send before the next try, so a failing link is not hammered. */
+        const val TX_RETRY_MS = 2_000L
         const val STATUS_PERIOD_MS = 100L
         const val GNSS_CHECK_PERIOD_MS = 30_000L
         const val SAVE_PERIOD_MS = 30_000L

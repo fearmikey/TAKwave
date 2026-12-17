@@ -652,3 +652,20 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     excludes every domain). For apps targeting Android 12 or later, `allowBackup="false"` (49)
     only stops cloud backup; a phone-to-phone transfer would still have copied the key files and
     the passphrase to the new phone. Keys must be loaded again on a new phone, by design.
+## Failed sends
+
+163. **A frame only counts as sent once the transport says it went out.** The gateway hands out
+    the next frame (`Gateway.nextFrame`) and the engine reports back (`onSent` /
+    `onSendFailed`). Before, taking a frame off the queue counted as sending it: a failed send
+    lost the message and marked every station in range as having it, so store and forward never
+    sent it again. Now a failed fresh message goes back on the queue with its original age (it
+    still expires 2 minutes after the client sent it) ahead of others of its priority,
+    unless a newer version of the same marker or position is queued by then; it is dropped
+    after 5 failed sends, so a frame that can never go out (longer than the TX timeout) is not
+    retried for the whole 2 minutes. A failed repeat or relay records nothing and is due again
+    10 s later. A failed position report hands its report counter back, so receivers do not
+    count a report that never existed as missed. While a transport reports its link down
+    (`FrameTransport.linkUp`: KISS TNC, P25/DMR and serial data radios; always up for the soft
+    modem) the engine does not take anything off the queue at all and logs once how many
+    messages are waiting; the Status screen's TX queue count shows them. `pollFrame` (take and
+    count as sent) stays for callers whose send cannot fail, such as the tests.

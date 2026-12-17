@@ -139,7 +139,7 @@
       "engine/RadioEngine.onClientEvent -> core gateway/Gateway.onClientEvent",
       "cot/CotParser.parse (hardened) -> cot/CotMapper.classify (PLI / chat / marker / ping / drop)",
       "sched/LoopGuard check -> PLI: sched/PliScheduler.update; chat & markers: sched/TxQueue.offer",
-      "RadioEngine.transmitLoop -> Gateway.pollFrame (scheduler.due -> queue.poll -> codec/PacketCodec.encode [+ PayloadCipher.seal] -> ax25/Ax25Frame.encode)",
+      "RadioEngine.transmitLoop (waits while FrameTransport.linkUp is false) -> Gateway.nextFrame (scheduler.due -> queue.poll -> codec/PacketCodec.encode [+ PayloadCipher.seal] -> ax25/Ax25Frame.encode) -> after send: Gateway.onSent, or Gateway.onSendFailed (TxQueue.requeue with the original age, up to 5 tries; repeats retried after 10 s). DECISIONS 163",
       "io/FrameTransport.send: SoftModemTransport (sched/ChannelAccess: CSMA or time slot -> Ptt.key -> modem/AfskModulator -> AudioSink -> Ptt.unkey in finally) or KissStreamTransport (kiss/Kiss.encode -> TCP via KissTcpTransport, or Bluetooth serial to a radio with a built-in TNC)",
       "app audio/AndroidAudioSink + ptt/SerialPtt -> radio"
     ],
@@ -153,14 +153,14 @@
     ],
     "clientRelay": "CotServer -> RadioEngine.onClientEvent -> CotServer.sendToAll(except sender) for every valid non-ping event",
     "storeAndForward": [
-      "Own traffic: Gateway.pollFrame sends a queued chat/marker -> RepeatStore.onOwnSent (records stations in range)",
+      "Own traffic: Gateway.onSent after a queued chat/marker went out -> RepeatStore.onOwnSent (records stations in range)",
       "RF: Gateway.onRfFrame -> codec extension (DecodeResult.Ok.hops, ageS) -> originMs = now - age -> SeenCache.accept (NEW / REPEAT / OUTDATED marker version; only NEW is delivered) -> CotBuilder uses originMs for event time and chat remarks time, stale from now -> RepeatStore.onRf (cancels pending repeat; relay stations hold messages heard from their author) -> RepeatStore.onStationHeard (schedules repeats for stations not covered; direct chats only for the recipient via uidSource)",
-      "Gateway.pollFrame, queue empty -> RepeatStore.nextDue (hold time, repeats per message, min gap, 10-minute budget) -> PacketCodec.encode(message, hops = 1 for relays, ageS = now - originMs) -> TxItem.kind RESEND/RELAY",
+      "Gateway.nextFrame, queue empty -> RepeatStore.peekDue (hold time, repeats per message, min gap, 10-minute budget) -> PacketCodec.encode(message, hops = 1 for relays, ageS = now - originMs) -> TxItem.kind RESEND/RELAY -> Gateway.onSent -> RepeatStore.onRepeatSent (or onRepeatFailed)",
       "Settings resendOwn, relay, repeatHoldMin, repeatMax, repeatGapS, repeatBudget -> RadioEngine -> RepeatConfig; Settings > Channel section 'Store and forward'"
     ],
     "emergency": [
       "TAK client b-a-* event -> cot/CotMapper.emergency -> EmergencyMessage -> Gateway.offer -> sched/EmergencyBeacon.update (and SeenCache)",
-      "Gateway.pollFrame: EmergencyBeacon.due (now, then every 30 s while active; cancel 3 times) -> TxQueue (highest priority) -> codec type 4",
+      "Gateway.nextFrame: EmergencyBeacon.due (now, then every 30 s while active; cancel 3 times) -> TxQueue (highest priority) -> codec type 4",
       "RF: Gateway.onRfFrame -> SeenCache (a cancel is a newer version; old alerts OUTDATED) -> rfAlerts (heardAlerts) -> CotBuilder.emergency (stale 10 min); author's repeats of an active alert are delivered every time",
       "Relay stations: RepeatStore holds and relays alerts like chat (ranked first); own alerts are never in RepeatStore",
       "RadioEngine.publish -> RadioStatus.ownAlerts / heardAlerts -> StatusScreen alert cards and the service notification"
