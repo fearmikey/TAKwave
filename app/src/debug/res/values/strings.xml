@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Test builds only: a separate app name so the test app is easy to tell apart from the release. -->
+<resources>
+    <string name="app_name">TAKwave Test</string>
+    <!-- "TAKwave Test" is cut off under the launcher icon. -->
+    <string name="launcher_name" translatable="false">TW Test</string>
+</resources>

@@ -10,7 +10,8 @@ import com.fearmikey.takwave.core.settings.RestartGroup
  *
  * Applied at once, on their next use (LiveTuning): PLI interval, minimum interval, distance and
  * turn; store and forward (re-send, relay, hold time, repeats, gap, budget); TXDELAY, TXTAIL, TX
- * audio level, TX timeout, slot time, persistence, busy threshold, FX.25, time slots and GNSS time.
+ * audio level, TX timeout, slot time, persistence, busy threshold, FX.25, time slots, GNSS time,
+ * and the alert and chat receipt switches.
  *
  * At the next start: callsign and SSID, TAK port and LAN access, the radio interface and
  * everything about it (KISS host, Bluetooth and USB devices, P25/DMR/D-STAR/NXDN settings,
@@ -47,6 +48,8 @@ val Settings.liveTuning: LiveTuning
         slotCount = slotCount,
         slotIndex = slotIndex,
         gnssTime = timeSource == TimeSource.GNSS,
+        alertReceipts = alertReceipts,
+        chatReceipts = chatReceipts,
     )
 
 /** These settings with the live values taken from [t]; everything else stays as it is. */
@@ -74,6 +77,8 @@ fun Settings.withLiveTuning(t: LiveTuning): Settings = copy(
     slotCount = t.slotCount,
     slotIndex = t.slotIndex,
     timeSource = if (t.gnssTime) TimeSource.GNSS else TimeSource.SYSTEM,
+    alertReceipts = t.alertReceipts,
+    chatReceipts = t.chatReceipts,
 )
 
 /** These settings with the ones the gateway never reads taken from [o]. */

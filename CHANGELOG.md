@@ -73,6 +73,12 @@ All notable changes to TAKwave are recorded here. The format follows
 
 ### Changed
 
+- **The receipt switches take effect at once.** Turning "Confirm alerts I hear" or "Confirm chat
+  messages" on or off applies to a running gateway without a restart; switching one off drops
+  that kind's receipts not yet sent.
+- **Test builds install next to the release.** A debug build is its own app ("TAKwave Test",
+  "TW Test" on the home screen) with an amber launcher icon, so it no longer replaces or clashes
+  with the release.
 - **Help and setup texts match what the app does now.** The microphone help says that KISS
   TNCs and P25, DMR, D-STAR and NXDN radios work without the permission; the Nearby devices
   help and setup card name every Bluetooth use (Bluetooth LE TNCs, a Bluetooth adapter on a P25
@@ -85,6 +91,22 @@ All notable changes to TAKwave are recorded here. The format follows
 
 ### Fixed
 
+- **Number settings refuse "12.5", "-30" or "1e2"** with "Whole number, digits only. Not saved;
+  still N." Before, the dot, minus or letter was dropped as you typed, so 12.5 saved 125, -30
+  saved 30 and 1e2 saved 12.
+- **Scan QR code after "Don't allow" for good goes straight to the note** on turning the camera on
+  in Android settings, instead of first explaining that Android will ask (it no longer does).
+- **The setup guide's last page shows only Finish** (no Skip next to it), and **Next on the KISS
+  TNC page waits for a valid port**, as it already did for a blank host.
+- **A KISS TNC that cannot be reached is logged with a short cause** ("connection refused",
+  "timed out", "host not found") instead of Android's long socket message.
+- **The "Send test PLI" refusal fits its toast on Android 16 and 17** ("Test PLI not sent: no
+  position from ATAK yet"); the packet log keeps the longer hint.
+- **The export dialog's text names the "Save to…" button** it describes.
+- **Sharing a team profile file saved an empty file with a number for a name** in some file
+  managers. The link is now also attached as text, the file is named after the profile
+  (`takwave-profile-<name>.txt`), and Share my setup has **Save to…**, which saves the file
+  with its name in a folder you pick. Logs and CSV exports also attach their text when small.
 - **A broken audio input no longer stops receiving for good without a word.** When the
   microphone or USB sound card failed (unplugged, taken by another app), the soft modem
   stopped listening silently until the gateway was restarted. Now the log and a warning on the

@@ -38,6 +38,11 @@ android {
     }
 
     buildTypes {
+        // Test builds install next to the release as "TAKwave Test".
+        debug {
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
+        }
         release {
             optimization {
                 enable = true

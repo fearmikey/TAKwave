@@ -645,6 +645,61 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     the Status screen shows it for, or when the gateway stops. It deliberately is not an alarm
     category and does not bypass Do Not Disturb. Operators who find it redundant with ATAK
     silence the channel in Android's settings. Own alerts get no heads-up (the operator raised them).
+
+## Device transfer
+
+162. **Backup and device-to-device transfer are both off** (`res/xml/data_extraction_rules.xml`
+    excludes every domain). For apps targeting Android 12 or later, `allowBackup="false"` (49)
+    only stops cloud backup; a phone-to-phone transfer would still have copied the key files and
+    the passphrase to the new phone. Keys must be loaded again on a new phone, by design.
+
+## Failed sends
+
+163. **A frame only counts as sent once the transport says it went out.** The gateway hands out
+    the next frame (`Gateway.nextFrame`) and the engine reports back (`onSent` /
+    `onSendFailed`). Before, taking a frame off the queue counted as sending it: a failed send
+    lost the message and marked every station in range as having it, so store and forward never
+    sent it again. Now a failed fresh message goes back on the queue with its original age (it
+    still expires 2 minutes after the client sent it) ahead of others of its priority,
+    unless a newer version of the same marker or position is queued by then; it is dropped
+    after 5 failed sends, so a frame that can never go out (longer than the TX timeout) is not
+    retried for the whole 2 minutes. A failed repeat or relay records nothing and is due again
+    10 s later. A failed position report hands its report counter back, so receivers do not
+    count a report that never existed as missed. While a transport reports its link down
+    (`FrameTransport.linkUp`: KISS TNC, P25/DMR and serial data radios; always up for the soft
+    modem) the engine does not take anything off the queue at all and logs once how many
+    messages are waiting; the Status screen's TX queue count shows them. `pollFrame` (take and
+    count as sent) stays for callers whose send cannot fail, such as the tests.
+
+## Engine robustness
+
+164. **Refused client events are reported in the packet log, rate-limited.** `ClientOutcome.
+    rejected` marks events a client meant for the air that cannot go out: unreadable CoT (bad
+    XML, no uid/type, position missing or out of range), an incomplete GeoChat, an alert type
+    that is not carried, no callsign, a full queue. They used to reach only `Log.d`, so ATAK
+    showed a sent message that never left the phone with no trace on the device. Routine
+    filtering (pings, traffic that came from RF, CoT types TAKwave never carries) stays out of
+    the log: ATAK sends those constantly. One INFO line per reason per 10 s (`NoteThrottle`,
+    64 reasons tracked), with the count held back since the last one, so a misbehaving client
+    cannot push everything else out of the 500-line log.
+165. **A failed audio input is reported and reopened.** Before, the soft modem's receive thread
+    ended on the first read error and nothing said so. Now it closes the input, shows the
+    reason as a Status warning and a log line (input level 0, "audio input failed" after the
+    radio name) and reopens the input through `reopenSource` after 1, 2, 5, 10 and then every
+    30 s, preferring the chosen device. While the input is down the channel counts as clear:
+    TAKwave keeps transmitting without carrier sense rather than going silent, which is what the
+    dead receiver did before too (its carrier detect froze). A transport without
+    `reopenSource` reports the failure and stays down.
+166. **Audio aborts are only cleared before keying, and keying re-checks for a stop.**
+    `AudioSink.begin()` clears an earlier abort at the start of each transmission, under the
+    transmit lock, before the watchdog is armed and PTT keyed; `write` no longer clears it. An
+    abort from the watchdog, a USB detach or a lost Bluetooth PTT that lands between keying and
+    the first audio therefore still stops the audio. After keying, the transport checks again
+    that it has not been closed and, if it has, sends nothing and releases PTT in its `finally`.
+    Also: a client reader or writer thread that hits an `Error` (not just an `Exception`) now
+    logs it and drops only that client instead of taking the app down, and "Send test PLI" is
+    refused while no local position is known instead of sending 0,0.
+
 ## Settings that save what you see
 
 167. **Settings are saved in the settings store's own scope, and a number only when the whole
@@ -681,6 +736,7 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     the radio type for D-STAR/NXDN) changed in the same edit, unless that edit set them too.
     One pair is kept rather than one per radio: an operator rarely switches between digital
     radios, and defaults are the safe thing to fall back to.
+
 ## Calibrate and status details
 
 170. **Calibrate sets the TX level, and asks for a restart instead of changing a running
@@ -696,87 +752,6 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     callsign (N0CALL) is warned about on Status, in Settings and in the guide but not refused:
     acoustic desk tests use it, and the transmit rules already require a valid callsign.
 
-## Scanning team profiles in the app
-
-181. **In-app QR scanning uses CameraX and ZXing, not a Play services scanner.** The owner
-    approved adding AndroidX CameraX (Apache-2.0: `camera-camera2`, `camera-lifecycle`,
-    `camera-view` 1.7.0) and the CAMERA permission for this. ZXing core, already used to draw
-    the profile QR code, now also decodes: `core/qr/QrDecoder` takes one frame's Y plane
-    (PlanarYUVLuminanceSource, QRCodeReader, so only QR codes) and is unit-tested with codes
-    ZXing generates, including a rotated code, row padding and a Y plane without the last row's
-    padding. ML Kit and the GMS code scanner were not options (FOSS rule, `checkFossDependencies`
-    still passes). Cost: the release APK grows by about 1.3 MB (CameraX code plus two small
-    native helper libraries per ABI). The camera feature is declared `required="false"` so
-    phones without a camera still install; the button is hidden there.
-182. **Camera access is asked for only when Scan QR code is tapped, and a scan never applies
-    anything.** A short in-app explanation comes first; a refusal leaves a note with an "Open
-    app settings" button (Android stops showing its own prompt after two refusals) and points
-    to Paste and Load from file. The camera is bound only while the full-screen scanner is open
-    and released when it closes; frames are copied, decoded and dropped on a background thread.
-    A `takwave://` result goes into `AppContainer.pendingProfile`, the same path as Paste, so
-    `TeamProfile.parse` and the review dialog validate it and nothing changes without Apply;
-    any other content shows "not a TAKwave team profile" with a short printable preview and
-    scanning goes on. The preview is a TextureView (`COMPATIBLE`): inside a Compose dialog a
-    SurfaceView's hole is painted over by the dialog's background.
-
-## Team profiles by NFC
-
-183. **Phone to phone by Host Card Emulation, as an NFC Forum Type 4 Tag.** Android Beam (NFC
-    peer to peer) was removed in Android 10, so the sharing phone emulates a read-only Type 4
-    Tag (NDEF application AID D2760000850101, CC file E103, NDEF file E104) holding one NDEF
-    URI record: the profile's takwave:// link. Any NFC phone reads that like a sticker, with no
-    TAKwave-specific protocol. The APDU state machine and a reader that runs the same exchange
-    (`core/nfc/NfcType4.kt`) are pure and unit-tested end to end with APDU byte arrays,
-    including order checks, bounds on offsets and lengths, refused writes and an NLEN that
-    claims more than the CC allows. The owner approved the NFC permission and the optional
-    `android.hardware.nfc` / `android.hardware.nfc.hce` features (`required="false"`).
-184. **The phone answers NFC readers only while Share by NFC is open and visible, and only with
-    that profile.** `ProfileHceService` is `android:enabled="false"` in the manifest; opening
-    the share window builds the tag for the profile shown and enables the component, and
-    closing it, leaving the app (the activity pausing) or switching to "Write to a tag"
-    clears the tag and disables it again. The app also disables it at every process start, so
-    a share open when the process died answers no reader after the next start; until then a
-    reader that wakes the service gets "file not found", since no tag is set. The AID group is
-    in the "other" category, so it never takes over payment routing. A profile never contains
-    keys (TeamProfile has no field for them); the share window repeats the QR dialog's note
-    that the encryption mode is included without keys.
-185. **Receiving by NFC uses the same review as Paste, through two doors.** An
-    `NDEF_DISCOVERED` filter for `takwave://profile` lets Android's own tag dispatch open TAKwave
-    with the link (reader on its home screen); the link goes through the same handler as a
-    `VIEW` link. While Settings > Station & TAK is open, NFC reader mode is on, so the tap is
-    not lost to another app; it reads the tag as Ndef, or as IsoDep with the Type 4 reader
-    when Android offers only that. Reader mode is off while Share my setup is open, because it
-    stops the phone from acting as a tag. "Write to a tag" writes the same single URI record
-    (checking the tag's size and that it is writable) for teams that prefer a sticker. All three
-    paths set `AppContainer.pendingProfile`; nothing is applied without Apply.
-## After-action export
-
-179. **The export records its own bounded session history instead of reading the gateway.**
-    `core/export/SessionRecorder` is fed every received frame's `RfOutcome` and the gateway's
-    own position from three one-line hooks in `RadioEngine` (start, receive, status publish),
-    and lives in `AppContainer`, so the last session can still be exported after the gateway is
-    stopped (it is reset when the gateway starts again and is not kept across a process
-    restart). The gateway's heard table keeps only the last position, and changing it would
-    touch the over-air path for an export feature. Memory is capped: 128 stations (the least
-    recently heard is dropped), 500 positions per station and for the own track (oldest
-    first, counted in the export), 200 markers and alerts, about 3 MB at worst. Only
-    positions a station reported about itself become track points (direct position reports
-    and direct alerts); a relayed copy describes another station, so it becomes a waypoint
-    marked "relayed via" the relay. The own track adds a point when the position moves about
-    a meter or every 5 minutes while still.
-180. **GPX 1.1, plain KML 2.2 and RFC 4180 CSV, written by pure formatters in `:core`.**
-    `AfterActionFormat` builds the files as strings with no Android or XML library, so the
-    escaping is unit-tested: XML text is escaped and characters XML 1.0 cannot carry are
-    replaced (callsigns and marker names come off the air); CSV quotes commas, quotes and line
-    breaks and defuses text a spreadsheet would run as a formula. Times are UTC ISO 8601 to the
-    second. KML uses a LineString per track with a TimeSpan (per-point times are in the GPX)
-    and no `gx:` extensions or icon URLs, so ATAK and Google Earth open it offline. The CSV's
-    "copy" column (relayed, relay, resend) is read from the markers the engine already writes
-    into log summaries rather than adding fields to every log call. Files go through the
-    existing `Sharing` FileProvider path (one cached file per kind) or the system "Save to"
-    picker (`CreateDocument`); the Log screen's Export now opens the same dialog, with the
-    plain text log as one of its choices. The recorder never sees settings or keys, so no
-    export can carry them.
 ## Receipts
 
 171. **Receipts are one new message type (5) with two kinds, not acknowledgments of every
@@ -854,6 +829,7 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     it shows the delivered state for an All Chat Rooms message is unknown, and its status order
     ranks "pending" above "delivered", so a message ATAK still shows as pending may ignore it.
     ATAK's own `b-t-f-d`/`b-t-f-r` events from a client are still not carried over the air.
+
 ## Live settings
 
 176. **Settings that are safe to change while running take effect on their next use; the rest
@@ -903,55 +879,86 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     operator can tell which setting a measurement belongs to. The test packet text no longer
     says it is sent at 0,0 without a position: since the test PLI is refused until a TAK client
     has reported a position, the text says so.
-## Failed sends
 
-163. **A frame only counts as sent once the transport says it went out.** The gateway hands out
-    the next frame (`Gateway.nextFrame`) and the engine reports back (`onSent` /
-    `onSendFailed`). Before, taking a frame off the queue counted as sending it: a failed send
-    lost the message and marked every station in range as having it, so store and forward never
-    sent it again. Now a failed fresh message goes back on the queue with its original age (it
-    still expires 2 minutes after the client sent it) ahead of others of its priority,
-    unless a newer version of the same marker or position is queued by then; it is dropped
-    after 5 failed sends, so a frame that can never go out (longer than the TX timeout) is not
-    retried for the whole 2 minutes. A failed repeat or relay records nothing and is due again
-    10 s later. A failed position report hands its report counter back, so receivers do not
-    count a report that never existed as missed. While a transport reports its link down
-    (`FrameTransport.linkUp`: KISS TNC, P25/DMR and serial data radios; always up for the soft
-    modem) the engine does not take anything off the queue at all and logs once how many
-    messages are waiting; the Status screen's TX queue count shows them. `pollFrame` (take and
-    count as sent) stays for callers whose send cannot fail, such as the tests.
-## Engine robustness
+## After-action export
 
-164. **Refused client events are reported in the packet log, rate-limited.** `ClientOutcome.
-    rejected` marks events a client meant for the air that cannot go out: unreadable CoT (bad
-    XML, no uid/type, position missing or out of range), an incomplete GeoChat, an alert type
-    that is not carried, no callsign, a full queue. They used to reach only `Log.d`, so ATAK
-    showed a sent message that never left the phone with no trace on the device. Routine
-    filtering (pings, traffic that came from RF, CoT types TAKwave never carries) stays out of
-    the log: ATAK sends those constantly. One INFO line per reason per 10 s (`NoteThrottle`,
-    64 reasons tracked), with the count held back since the last one, so a misbehaving client
-    cannot push everything else out of the 500-line log.
-165. **A failed audio input is reported and reopened.** Before, the soft modem's receive thread
-    ended on the first read error and nothing said so. Now it closes the input, shows the
-    reason as a Status warning and a log line (input level 0, "audio input failed" after the
-    radio name) and reopens the input through `reopenSource` after 1, 2, 5, 10 and then every
-    30 s, preferring the chosen device. While the input is down the channel counts as clear:
-    TAKwave keeps transmitting without carrier sense rather than going silent, which is what the
-    dead receiver did before too (its carrier detect froze). A transport without
-    `reopenSource` reports the failure and stays down.
-166. **Audio aborts are only cleared before keying, and keying re-checks for a stop.**
-    `AudioSink.begin()` clears an earlier abort at the start of each transmission, under the
-    transmit lock, before the watchdog is armed and PTT keyed; `write` no longer clears it. An
-    abort from the watchdog, a USB detach or a lost Bluetooth PTT that lands between keying and
-    the first audio therefore still stops the audio. After keying, the transport checks again
-    that it has not been closed and, if it has, sends nothing and releases PTT in its `finally`.
-    Also: a client reader or writer thread that hits an `Error` (not just an `Exception`) now
-    logs it and drops only that client instead of taking the app down, and "Send test PLI" is
-    refused while no local position is known instead of sending 0,0.
+179. **The export records its own bounded session history instead of reading the gateway.**
+    `core/export/SessionRecorder` is fed every received frame's `RfOutcome` and the gateway's
+    own position from three one-line hooks in `RadioEngine` (start, receive, status publish),
+    and lives in `AppContainer`, so the last session can still be exported after the gateway is
+    stopped (it is reset when the gateway starts again and is not kept across a process
+    restart). The gateway's heard table keeps only the last position, and changing it would
+    touch the over-air path for an export feature. Memory is capped: 128 stations (the least
+    recently heard is dropped), 500 positions per station and for the own track (oldest
+    first, counted in the export), 200 markers and alerts, about 3 MB at worst. Only
+    positions a station reported about itself become track points (direct position reports
+    and direct alerts); a relayed copy describes another station, so it becomes a waypoint
+    marked "relayed via" the relay. The own track adds a point when the position moves about
+    a meter or every 5 minutes while still.
+180. **GPX 1.1, plain KML 2.2 and RFC 4180 CSV, written by pure formatters in `:core`.**
+    `AfterActionFormat` builds the files as strings with no Android or XML library, so the
+    escaping is unit-tested: XML text is escaped and characters XML 1.0 cannot carry are
+    replaced (callsigns and marker names come off the air); CSV quotes commas, quotes and line
+    breaks and defuses text a spreadsheet would run as a formula. Times are UTC ISO 8601 to the
+    second. KML uses a LineString per track with a TimeSpan (per-point times are in the GPX)
+    and no `gx:` extensions or icon URLs, so ATAK and Google Earth open it offline. The CSV's
+    "copy" column (relayed, relay, resend) is read from the markers the engine already writes
+    into log summaries rather than adding fields to every log call. Files go through the
+    existing `Sharing` FileProvider path (one cached file per kind) or the system "Save to"
+    picker (`CreateDocument`); the Log screen's Export now opens the same dialog, with the
+    plain text log as one of its choices. The recorder never sees settings or keys, so no
+    export can carry them.
 
-## Device transfer
+## Scanning team profiles in the app
 
-162. **Backup and device-to-device transfer are both off** (`res/xml/data_extraction_rules.xml`
-    excludes every domain). For apps targeting Android 12 or later, `allowBackup="false"` (49)
-    only stops cloud backup; a phone-to-phone transfer would still have copied the key files and
-    the passphrase to the new phone. Keys must be loaded again on a new phone, by design.
+181. **In-app QR scanning uses CameraX and ZXing, not a Play services scanner.** The owner
+    approved adding AndroidX CameraX (Apache-2.0: `camera-camera2`, `camera-lifecycle`,
+    `camera-view` 1.7.0) and the CAMERA permission for this. ZXing core, already used to draw
+    the profile QR code, now also decodes: `core/qr/QrDecoder` takes one frame's Y plane
+    (PlanarYUVLuminanceSource, QRCodeReader, so only QR codes) and is unit-tested with codes
+    ZXing generates, including a rotated code, row padding and a Y plane without the last row's
+    padding. ML Kit and the GMS code scanner were not options (FOSS rule, `checkFossDependencies`
+    still passes). Cost: the release APK grows by about 1.3 MB (CameraX code plus two small
+    native helper libraries per ABI). The camera feature is declared `required="false"` so
+    phones without a camera still install; the button is hidden there.
+182. **Camera access is asked for only when Scan QR code is tapped, and a scan never applies
+    anything.** A short in-app explanation comes first; a refusal leaves a note with an "Open
+    app settings" button (Android stops showing its own prompt after two refusals) and points
+    to Paste and Load from file. The camera is bound only while the full-screen scanner is open
+    and released when it closes; frames are copied, decoded and dropped on a background thread.
+    A `takwave://` result goes into `AppContainer.pendingProfile`, the same path as Paste, so
+    `TeamProfile.parse` and the review dialog validate it and nothing changes without Apply;
+    any other content shows "not a TAKwave team profile" with a short printable preview and
+    scanning goes on. The preview is a TextureView (`COMPATIBLE`): inside a Compose dialog a
+    SurfaceView's hole is painted over by the dialog's background.
+
+## Team profiles by NFC
+
+183. **Phone to phone by Host Card Emulation, as an NFC Forum Type 4 Tag.** Android Beam (NFC
+    peer to peer) was removed in Android 10, so the sharing phone emulates a read-only Type 4
+    Tag (NDEF application AID D2760000850101, CC file E103, NDEF file E104) holding one NDEF
+    URI record: the profile's takwave:// link. Any NFC phone reads that like a sticker, with no
+    TAKwave-specific protocol. The APDU state machine and a reader that runs the same exchange
+    (`core/nfc/NfcType4.kt`) are pure and unit-tested end to end with APDU byte arrays,
+    including order checks, bounds on offsets and lengths, refused writes and an NLEN that
+    claims more than the CC allows. The owner approved the NFC permission and the optional
+    `android.hardware.nfc` / `android.hardware.nfc.hce` features (`required="false"`).
+184. **The phone answers NFC readers only while Share by NFC is open and visible, and only with
+    that profile.** `ProfileHceService` is `android:enabled="false"` in the manifest; opening
+    the share window builds the tag for the profile shown and enables the component, and
+    closing it, leaving the app (the activity pausing) or switching to "Write to a tag"
+    clears the tag and disables it again. The app also disables it at every process start, so
+    a share open when the process died answers no reader after the next start; until then a
+    reader that wakes the service gets "file not found", since no tag is set. The AID group is
+    in the "other" category, so it never takes over payment routing. A profile never contains
+    keys (TeamProfile has no field for them); the share window repeats the QR dialog's note
+    that the encryption mode is included without keys.
+185. **Receiving by NFC uses the same review as Paste, through two doors.** An
+    `NDEF_DISCOVERED` filter for `takwave://profile` lets Android's own tag dispatch open TAKwave
+    with the link (reader on its home screen); the link goes through the same handler as a
+    `VIEW` link. While Settings > Station & TAK is open, NFC reader mode is on, so the tap is
+    not lost to another app; it reads the tag as Ndef, or as IsoDep with the Type 4 reader
+    when Android offers only that. Reader mode is off while Share my setup is open, because it
+    stops the phone from acting as a tag. "Write to a tag" writes the same single URI record
+    (checking the tag's size and that it is writable) for teams that prefer a sticker. All three
+    paths set `AppContainer.pendingProfile`; nothing is applied without Apply.

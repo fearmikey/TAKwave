@@ -3,6 +3,7 @@ package com.fearmikey.takwave.core.settings
 
 import com.fearmikey.takwave.core.io.ModemConfig
 import com.fearmikey.takwave.core.sched.PliConfig
+import com.fearmikey.takwave.core.sched.ReceiptConfig
 import com.fearmikey.takwave.core.sched.RepeatConfig
 import com.fearmikey.takwave.core.sched.SlotConfig
 
@@ -42,7 +43,12 @@ data class LiveTuning(
     val slotIndex: Int = -1,
     /** Slot timing follows GNSS time instead of the phone clock. */
     val gnssTime: Boolean = false,
+    /** Over-air receipts for alerts heard (on by default) and chat received (off by default). */
+    val alertReceipts: Boolean = true,
+    val chatReceipts: Boolean = false,
 ) {
+    fun receiptConfig(): ReceiptConfig = ReceiptConfig(alerts = alertReceipts, chat = chatReceipts)
+
     fun pliConfig(): PliConfig = PliConfig(
         baseIntervalS = pliBaseS,
         minIntervalS = pliMinS,
@@ -112,6 +118,8 @@ data class LiveTuning(
             "Slot count" to { t -> "${t.slotCount}" },
             "Own slot" to { t -> slot(t.slotIndex) },
             "GNSS time" to { t -> onOff(t.gnssTime) },
+            "Alert receipts" to { t -> onOff(t.alertReceipts) },
+            "Chat receipts" to { t -> onOff(t.chatReceipts) },
         )
     }
 }

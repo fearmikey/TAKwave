@@ -175,6 +175,8 @@ fun OnboardingScreen(container: AppContainer, settings: Settings) {
     val step = steps[index.coerceIn(0, steps.lastIndex)]
     val deviceTick = rememberDeviceTick()
     val status by container.status.collectAsStateWithLifecycle()
+    // Whether the KISS port field holds a number that can be stored; an invalid entry is never saved.
+    var kissPortValid by rememberSaveable { mutableStateOf(true) }
 
     BackHandler(enabled = index > 0) { index-- }
 
@@ -183,7 +185,8 @@ fun OnboardingScreen(container: AppContainer, settings: Settings) {
             Column {
                 TopAppBar(
                     title = { Text("TAKwave setup") },
-                    actions = { TextButton(onClick = { finish() }) { Text("Skip") } },
+                    // The last page has Finish; Skip next to it would do the same thing.
+                    actions = { if (step != Step.DONE) TextButton(onClick = { finish() }) { Text("Skip") } },
                 )
                 LinearProgressIndicator(
                     progress = { (index + 1f) / steps.size },
@@ -208,7 +211,8 @@ fun OnboardingScreen(container: AppContainer, settings: Settings) {
                                 Step.CALLSIGN -> settings.address != null
                                 Step.RADIO -> setup != null
                                 // A blank host would make the gateway connect to the phone itself.
-                                Step.KISS -> settings.startProblem == null
+                                // An invalid port is not saved, so Next would carry on with the old one.
+                                Step.KISS -> settings.startProblem == null && (setup == RadioSetup.BLUETOOTH_TNC || kissPortValid)
                                 else -> true
                             },
                             onClick = { index++ },
@@ -290,7 +294,12 @@ fun OnboardingScreen(container: AppContainer, settings: Settings) {
                                 onChange = { v -> update { it.copy(kissHost = v) } },
                                 filter = { it.trim().take(253) },
                             )
-                            IntSetting("KISS TNC port", settings.kissPort, 1..65535) { v -> update { it.copy(kissPort = v) } }
+                            IntSetting(
+                                "KISS TNC port",
+                                settings.kissPort,
+                                1..65535,
+                                onValidity = { kissPortValid = it },
+                            ) { v -> update { it.copy(kissPort = v) } }
                             if (settings.kissHost.isBlank()) {
                                 Text(
                                     "Enter the TNC's host name or IP address to continue.",

@@ -34,6 +34,7 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fearmikey.takwave.core.profile.TeamProfile
 import com.fearmikey.takwave.data.ModemBackend
@@ -207,7 +208,7 @@ private fun TakwaveRoot(container: AppContainer) {
                 )
             } else {
                 TopAppBar(
-                    title = { Text("TAKwave") },
+                    title = { Text(stringResource(R.string.app_name)) },
                     actions = {
                         IconButton(onClick = { open(Screen.LOG) }) {
                             Icon(painterResource(R.drawable.ic_log), contentDescription = "Packet log")

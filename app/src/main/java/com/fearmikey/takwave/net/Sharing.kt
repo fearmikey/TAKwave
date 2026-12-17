@@ -13,11 +13,18 @@ import java.util.UUID
 object Sharing {
     private fun exportDir(context: Context): File = File(context.cacheDir, "export").apply { mkdirs() }
 
-    private fun share(context: Context, file: File, mime: String, title: String) {
+    /**
+     * Opens the share sheet for [file]. When [text] is given (a small text file), it is attached as
+     * well: some apps' "save" share targets read only the shared text for text/plain and ignore the
+     * file, which saved an empty file named by a timestamp.
+     */
+    private fun share(context: Context, file: File, mime: String, title: String, text: String? = null) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TITLE, file.name)
+            if (text != null && text.length <= MAX_SHARED_TEXT) putExtra(Intent.EXTRA_TEXT, text)
             clipData = ClipData.newRawUri(file.name, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
@@ -34,11 +41,16 @@ object Sharing {
         share(context, file, "application/zip", "Send TAKwave data package to ATAK")
     }
 
-    /** Shares a team profile (its takwave:// link) as a small text file. Call from a background thread. */
-    fun shareProfile(context: Context, link: String) {
-        val file = File(exportDir(context), "takwave-profile.txt")
+    /**
+     * Shares a team profile (its takwave:// link) as a small text file named [fileName], with the
+     * link also attached as text. Call from a background thread.
+     */
+    fun shareProfile(context: Context, link: String, fileName: String) {
+        val dir = exportDir(context)
+        dir.listFiles()?.filter { it.name != fileName && it.name.startsWith("takwave-profile") }?.forEach { it.delete() }
+        val file = File(dir, fileName)
         file.writeText(link + "\n")
-        share(context, file, "text/plain", "Share TAKwave team profile")
+        share(context, file, "text/plain", "Share TAKwave team profile", text = link)
     }
 
     /** Shares the packet log as a text file. Call from a background thread. */
@@ -54,6 +66,9 @@ object Sharing {
         if (replaces != null) dir.listFiles()?.filter { it.name != fileName && replaces.matches(it.name) }?.forEach { it.delete() }
         val file = File(dir, fileName)
         file.writeText(text)
-        share(context, file, mime, title)
+        share(context, file, mime, title, text = text.takeIf { mime.startsWith("text/") })
     }
+
+    /** Text larger than this is shared as the file only (an intent's extras must stay small). */
+    private const val MAX_SHARED_TEXT = 100_000
 }

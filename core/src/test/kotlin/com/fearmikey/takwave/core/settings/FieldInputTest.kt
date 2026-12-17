@@ -34,11 +34,29 @@ class FieldInputTest {
     }
 
     @Test
-    fun filterKeepsDigitsAndRoomForOneTooMany() {
+    fun filterKeepsRoomForOneTooMany() {
         assertEquals("70000", IntField.filter("70000", 1..65535))
         assertEquals("700001", IntField.filter("7000012", 1..65535))
-        assertEquals("123", IntField.filter("1a2-3", 0..15))
         assertEquals("167764150", IntField.filter("1677641500", 0..16_776_415))
+    }
+
+    @Test
+    fun filterKeepsNonDigitsSoTheyCanBeRejected() {
+        // QA R14-1: stripping '.' and '-' turned "12.5" into 125 and "-30" into 30.
+        assertEquals("12.5", IntField.filter("12.5", 0..65535))
+        assertEquals("-30", IntField.filter("-30", 0..65535))
+        assertEquals("1e2", IntField.filter("1e2", 0..65535))
+        assertEquals("12", IntField.filter(" 12 ", 0..65535))
+    }
+
+    @Test
+    fun nonDigitEntriesAreInvalidNotStripped() {
+        val digitsOnly = IntField.Check.Invalid("Whole number, digits only")
+        assertEquals(digitsOnly, IntField.check("12.5", 0..65535))
+        assertEquals(digitsOnly, IntField.check("-30", 0..65535))
+        assertEquals(digitsOnly, IntField.check("1e2", 0..65535))
+        assertEquals(digitsOnly, IntField.check("+5", 0..15))
+        assertEquals(digitsOnly, IntField.check("1a2", 0..15))
     }
 
     @Test

@@ -45,7 +45,21 @@ data class ReceiptConfig(
  * once (and once more if its author sends it again itself, which means the first receipt was
  * lost). The caller serializes access (the Gateway lock).
  */
-class ReceiptScheduler(private val config: ReceiptConfig = ReceiptConfig(), private val random: java.util.Random = java.util.Random()) {
+class ReceiptScheduler(config: ReceiptConfig = ReceiptConfig(), private val random: java.util.Random = java.util.Random()) {
+    /** Can change while running (DECISIONS 176); switching a kind off drops its receipts not yet sent. */
+    var config: ReceiptConfig = config
+        set(value) {
+            field = value
+            if (!value.alerts) {
+                pendingAlerts.clear()
+                alertDueAtMs = null
+            }
+            if (!value.chat) {
+                pendingChat.clear()
+                chatDueAtMs = null
+            }
+        }
+
     /** Alert uid -> when it was last heard. An alert in here has had its receipt. */
     private val alertsAnswered = LinkedHashMap<String, Long>()
     private val pendingAlerts = LinkedHashSet<Int>()

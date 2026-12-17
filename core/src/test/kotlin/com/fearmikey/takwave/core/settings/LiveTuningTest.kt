@@ -73,6 +73,7 @@ class LiveTuningTest {
             base.copy(txLevel = 1), base.copy(txTimeoutS = 1), base.copy(slotTimeMs = 1), base.copy(persistence = 1),
             base.copy(energyThreshold = 1), base.copy(fx25CheckBytes = 16), base.copy(slotted = true),
             base.copy(slotLengthMs = 1000), base.copy(slotCount = 2), base.copy(slotIndex = 1), base.copy(gnssTime = true),
+            base.copy(alertReceipts = false), base.copy(chatReceipts = true),
         )
         assertEquals(LiveTuning::class.java.declaredFields.count { !java.lang.reflect.Modifier.isStatic(it.modifiers) }, changed.size)
         for (c in changed) assertEquals(c.toString(), 1, c.changesFrom(base).size)

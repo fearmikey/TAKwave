@@ -15,6 +15,8 @@ object IntField {
 
     /** Checks [text] against [range], then against [reject] (a reason when an in-range value is still not allowed). */
     fun check(text: String, range: IntRange, reject: (Int) -> String? = { null }): Check {
+        // "12.5", "-30" or "1e2" is refused as a whole, never read as the digits it contains.
+        if (text.any { it !in '0'..'9' }) return Check.Invalid(DIGITS_ONLY)
         val value = text.toIntOrNull()
         if (value == null || value !in range) return Check.Invalid("Enter ${range.first} to ${range.last}")
         return reject(value)?.let { Check.Invalid(it) } ?: Check.Valid(value)
@@ -23,8 +25,14 @@ object IntField {
     /** Most digits the field accepts: enough for the largest value in [range], one more so too-large entries show an error. */
     fun maxDigits(range: IntRange): Int = range.last.toString().length + 1
 
-    /** Keeps only digits, up to [maxDigits]. */
-    fun filter(input: String, range: IntRange): String = input.filter { it in '0'..'9' }.take(maxDigits(range))
+    /** Why an entry with anything other than digits is refused. */
+    const val DIGITS_ONLY = "Whole number, digits only"
+
+    /**
+     * Drops spaces and caps the length at [maxDigits]. Other characters stay, so [check] refuses
+     * the entry with an error instead of silently storing the digits left after stripping them.
+     */
+    fun filter(input: String, range: IntRange): String = input.filterNot { it.isWhitespace() }.take(maxDigits(range))
 }
 
 /** Keeping a settings text field in step with the stored value. */
