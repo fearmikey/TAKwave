@@ -23,8 +23,48 @@ All notable changes to TAKwave are recorded here. The format follows
   alert, updates quietly while the alert is repeated, and goes away when the alert is canceled.
   The channel ("Emergency alerts heard") can be silenced in Android's settings.
 
+### Changed
+
+- **Help and setup texts match what the app does now.** The microphone help says that KISS
+  TNCs and P25, DMR, D-STAR and NXDN radios work without the permission; the Nearby devices
+  help and setup card name every Bluetooth use (Bluetooth LE TNCs, a Bluetooth adapter on a P25
+  radio, D-STAR and NXDN radios on Bluetooth); the notification help says that refusing also
+  hides the emergency alert pop-ups. The Channel settings page no longer calls a P25, DMR,
+  D-STAR or NXDN radio a KISS TNC, the P25 settings say what the APX 8000 field test confirmed,
+  and the Welcome and About screens mention digital radios.
+- **Updated store description** with the current features (emergency alerts, store and
+  forward, FX.25, Bluetooth and digital radios, team profiles, radio guide).
+
 ### Fixed
 
+- **A broken audio input no longer stops receiving for good without a word.** When the
+  microphone or USB sound card failed (unplugged, taken by another app), the soft modem
+  stopped listening silently until the gateway was restarted. Now the log and a warning on the
+  Status screen say receiving has stopped, the input level drops to zero, and TAKwave opens the
+  input again, waiting a little longer after each try (1 s up to 30 s). The warning goes away
+  when it works again.
+- **Events ATAK sends that cannot go out are now in the packet log.** An unreadable event (bad
+  XML, a missing or out-of-range position), an incomplete GeoChat, an alert type that is not
+  carried, a missing callsign or a full transmit queue shows as an INFO line ("TAK client 1:
+  not sent: ..."), at most once per reason every 10 seconds with a count of the ones held back.
+- **One bad TAK client can no longer crash the app.** An internal error while reading or
+  writing one client's events now disconnects only that client and is logged.
+- **"Send test PLI" no longer puts a marker off West Africa.** Without a known position it was
+  sent as 0,0 and showed on every teammate's map; it is now refused with a message until ATAK
+  has reported a position.
+- **Time slot line says when the slot came from the callsign** also when the slot number set
+  by hand is larger than the number of slots.
+- **The transmitter is never keyed after the gateway stops, and a stop or TX timeout during
+  keying is not undone.** Stopping the gateway at the moment a packet was being keyed could
+  key the radio again and play the whole packet after the stop, and an abort (TX timeout, USB
+  unplug, Bluetooth PTT lost) right before the audio started was forgotten.
+- **Messages are no longer lost when the TNC or radio link is down.** A chat, marker or alert
+  sent from ATAK while the KISS TNC (or a P25, DMR or data radio link) was disconnected was
+  logged as "TX failed" and thrown away. It now waits in the transmit queue (the Status
+  screen's "TX queue" count) and goes out when the link is back, as long as it is not older
+  than 2 minutes. A send that fails for another reason is tried again a few times, and a
+  message that never went out is no longer counted as heard by the stations in range, so store
+  and forward still sends it to them later.
 - **Restarting the gateway is reliable.** "Restart gateway now" and the radio setup dialog used
   to wait a fixed 800 ms before starting again; when closing a Bluetooth or USB link took longer,
   the new gateway could fail to open the TAK port or the radio. The new gateway now waits until

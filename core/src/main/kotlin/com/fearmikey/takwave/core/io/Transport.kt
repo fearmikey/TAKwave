@@ -3,7 +3,14 @@ package com.fearmikey.takwave.core.io
 
 /** Plays 16-bit mono PCM at 48 kHz. */
 interface AudioSink {
-    /** Blocks until the samples have been accepted for playback. */
+    /**
+     * Called at the start of each transmission, before the transmitter is keyed: clears an
+     * [abort] from an earlier transmission. Nothing else may clear it, so an abort that lands
+     * between keying and [write] still stops the audio.
+     */
+    fun begin()
+
+    /** Blocks until the samples have been accepted for playback. Plays nothing after [abort]. */
     fun write(samples: ShortArray, offset: Int, length: Int)
 
     /** Blocks until everything written so far has actually been played. */
@@ -17,6 +24,9 @@ interface AudioSink {
 interface AudioSource {
     /** Blocks until samples are available. Returns the number read, or -1 when the source has ended. */
     fun read(buffer: ShortArray, offset: Int, length: Int): Int
+
+    /** Releases the input. Called by the receiver when the source failed and is about to be reopened. */
+    fun close()
 }
 
 /** Push-to-talk control. Implementations must be safe to call from any thread and idempotent. */
@@ -59,6 +69,12 @@ interface FrameTransport {
 
     /** How long the most recent successful [send] kept the transmitter keyed (an estimate for an external TNC). */
     val lastAirtimeMs: Long get() = 0L
+
+    /**
+     * False while the link to an external TNC or radio is down, so [send] would fail. The engine
+     * leaves traffic queued until it is back. True for transports without such a link.
+     */
+    val linkUp: Boolean get() = true
 
     /** Stops everything and releases the transmitter. */
     fun close()

@@ -366,7 +366,8 @@ private fun StepHeader(title: String, body: String) {
 private fun WelcomePage() {
     StepHeader(
         "Welcome to TAKwave",
-        "TAKwave carries ATAK positions, chat and markers over an ordinary FM radio. This short guide gets the " +
+        "TAKwave carries ATAK positions, chat, markers and emergency alerts over an ordinary FM radio, or over the " +
+            "data port of a P25, DMR, D-STAR or NXDN radio. This short guide gets the " +
             "app ready: first the permissions Android needs, then, if you like, the settings for your radio.",
     )
     WarningCard(
@@ -415,7 +416,7 @@ private fun PermissionsPage() {
         PermissionCard(
             title = "Nearby devices (Bluetooth)",
             info = HelpText.NEARBY_DEVICES,
-            summary = "Only for Bluetooth PTT or a radio with a built-in Bluetooth TNC. Skip it otherwise.",
+            summary = "Only for Bluetooth PTT, a Bluetooth TNC, or a digital radio on Bluetooth. Skip it otherwise.",
             granted = remember(tick) { granted(context, Manifest.permission.BLUETOOTH_CONNECT) },
             onGrant = { launcher.launch(Manifest.permission.BLUETOOTH_CONNECT) },
         )

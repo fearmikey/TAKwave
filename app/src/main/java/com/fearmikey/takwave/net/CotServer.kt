@@ -115,6 +115,10 @@ class CotServer(
             }
         } catch (e: IOException) {
             // Connection reset or closed by stop(); fall through to cleanup.
+        } catch (e: Throwable) {
+            // Anything else (an Error from parsing one event, say) costs only this client its
+            // connection; left uncaught it would end the whole app.
+            onLog("TAK client ${client.id} disconnected after an internal error: $e")
         } finally {
             drop(client, "disconnected")
         }
@@ -133,6 +137,9 @@ class CotServer(
             drop(client, "write failed")
         } catch (e: InterruptedException) {
             // Shutting down.
+        } catch (e: Throwable) {
+            onLog("TAK client ${client.id}: sending failed after an internal error: $e")
+            drop(client, "write failed")
         }
     }
 
