@@ -1,1 +1,1 @@
-Companion app for ATAK: TAK positions, chat and markers over analog radios
+Companion app for ATAK: positions, chat and alerts over analog or digital radios

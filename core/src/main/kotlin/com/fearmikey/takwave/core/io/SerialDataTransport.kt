@@ -90,6 +90,8 @@ class SerialDataTransport(
     /** True while the serial or Bluetooth link to the radio is open. */
     val connected: Boolean get() = inner.connected
 
+    override val linkUp: Boolean get() = connected
+
     @Volatile private var ownError: String? = null
 
     override val lastError: String? get() = ownError ?: inner.lastError

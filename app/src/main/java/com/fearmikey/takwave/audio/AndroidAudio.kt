@@ -95,7 +95,7 @@ class AndroidAudioSource(context: Context, device: AudioDeviceInfo?) : AudioSour
         return if (n < 0) -1 else n
     }
 
-    fun close() {
+    override fun close() {
         try {
             record.stop()
         } catch (e: IllegalStateException) {
@@ -134,8 +134,13 @@ class AndroidAudioSink(device: AudioDeviceInfo?) : AudioSink {
         if (device != null) track.preferredDevice = device
     }
 
-    override fun write(samples: ShortArray, offset: Int, length: Int) {
+    override fun begin() {
         aborted = false
+    }
+
+    override fun write(samples: ShortArray, offset: Int, length: Int) {
+        // An abort since begin() (watchdog, close, PTT lost) stands: play nothing.
+        if (aborted) return
         if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
             framesWritten = 0
             track.play()

@@ -45,6 +45,15 @@ class SoftModemTransport(
     private val config: ModemConfig = ModemConfig(),
     /** Time source for slot timing; pass a GNSS-disciplined clock when one is available. */
     clock: Clock = Clock.SYSTEM,
+    /**
+     * Opens the audio input again after it failed (a USB sound card unplugged, the input taken by
+     * another app). Null means a failed input stays down until the gateway is restarted.
+     */
+    private val reopenSource: (() -> AudioSource)? = null,
+    /** Told when the audio input fails ([problem] true) and when it works again. */
+    private val onInputStatus: (message: String, problem: Boolean) -> Unit = { _, _ -> },
+    /** Waits before each attempt to reopen a failed input; the last one repeats. */
+    private val inputRetryMs: List<Long> = listOf(1_000L, 2_000L, 5_000L, 10_000L, 30_000L),
 ) : FrameTransport {
     private val modulator = AfskModulator()
     @Volatile private var listener: FrameListener? = null
@@ -77,7 +86,12 @@ class SoftModemTransport(
             else -> RfState.IDLE
         }
 
-    override val inputLevel: Float get() = demodulator.rmsLevel
+    override val inputLevel: Float get() = if (inputProblem != null) 0f else demodulator.rmsLevel
+
+    /** Why nothing can be received right now (the audio input failed), or null while it works. */
+    @Volatile
+    var inputProblem: String? = null
+        private set
 
     val inputPeak: Float get() = demodulator.peakLevel
 
@@ -88,8 +102,8 @@ class SoftModemTransport(
     override var lastAirtimeMs: Long = 0L
         private set
 
-    private fun channelBusy(): Boolean =
-        demodulator.dcd || (config.energyThreshold > 0f && demodulator.rmsLevel > config.energyThreshold)
+    private fun channelBusy(): Boolean = inputProblem == null &&
+        (demodulator.dcd || (config.energyThreshold > 0f && demodulator.rmsLevel > config.energyThreshold))
 
     override fun start(listener: FrameListener) {
         this.listener = listener
@@ -102,13 +116,49 @@ class SoftModemTransport(
 
     private fun receiveLoop() {
         val buf = ShortArray(Bell202.SAMPLE_RATE / 50)
+        var current: AudioSource? = source
+        var attempts = 0
         while (running) {
+            val src = current
+            if (src == null) {
+                // The input failed: wait, then open it again, waiting longer after each failure.
+                val reopen = reopenSource ?: break
+                if (!pause(inputRetryMs[minOf(attempts, inputRetryMs.size - 1)])) break
+                attempts++
+                current = try {
+                    reopen()
+                } catch (e: Exception) {
+                    inputFailed("could not reopen the audio input (${describe(e)})")
+                    null
+                }
+                if (current != null) {
+                    if (!running) {
+                        closeQuietly(current)
+                        break
+                    }
+                    attempts = 0
+                    resetDemod = true
+                    inputProblem = null
+                    notifyInput("Audio input works again; receiving.", problem = false)
+                }
+                continue
+            }
+            var error: String? = null
             val n = try {
-                source.read(buf, 0, buf.size)
+                src.read(buf, 0, buf.size)
             } catch (e: Exception) {
+                error = describe(e)
                 -1
             }
-            if (n < 0) break
+            if (n < 0) {
+                if (!running) break
+                closeQuietly(src)
+                current = null
+                // Nothing is heard now: a carrier detect left on would block transmitting for good.
+                demodulator.reset()
+                inputFailed(error?.let { "audio input error: $it" } ?: "the audio input stopped delivering sound")
+                continue
+            }
             if (n == 0) continue
             if (resetDemod) {
                 resetDemod = false
@@ -118,6 +168,41 @@ class SoftModemTransport(
             if (!transmitting) demodulator.process(buf, 0, n)
         }
     }
+
+    private fun inputFailed(reason: String) {
+        val next = if (reopenSource != null) "trying to reopen it" else "restart the gateway to try again"
+        val message = "Receiving stopped: $reason; $next."
+        inputProblem = message
+        notifyInput(message, problem = true)
+    }
+
+    private fun notifyInput(message: String, problem: Boolean) {
+        try {
+            onInputStatus(message, problem)
+        } catch (e: Exception) {
+            // A failing observer must not stop the receiver.
+        }
+    }
+
+    /** Sleeps [ms]; false when the transport was closed meanwhile. */
+    private fun pause(ms: Long): Boolean {
+        try {
+            Thread.sleep(ms)
+        } catch (e: InterruptedException) {
+            return false
+        }
+        return running
+    }
+
+    private fun closeQuietly(src: AudioSource) {
+        try {
+            src.close()
+        } catch (e: Exception) {
+            // Already gone.
+        }
+    }
+
+    private fun describe(e: Exception): String = e.message ?: e.javaClass.simpleName
 
     override fun send(frame: ByteArray): Boolean {
         val audio = modulator.modulate(frame, config.txDelayMs, config.txTailMs, config.amplitude, config.fx25CheckBytes)
@@ -151,6 +236,9 @@ class SoftModemTransport(
             timedOut = false
             transmitting = true
             try {
+                // Clear an abort left from an earlier transmission now, before keying; from here on
+                // an abort (watchdog, close, PTT lost) is never undone.
+                sink.begin()
                 timer = watchdog.schedule({
                     // Whatever the audio path is doing, the transmitter comes off the air now.
                     timedOut = true
@@ -158,6 +246,11 @@ class SoftModemTransport(
                     try { sink.abort() } catch (e: Exception) { /* nothing more to do */ }
                 }, config.txTimeoutMs.toLong(), TimeUnit.MILLISECONDS)
                 ptt.key()
+                if (!running) {
+                    // close() ran while the transmitter was being keyed: release it, send nothing.
+                    lastError = "transport is closed"
+                    return false
+                }
                 sink.write(audio, 0, audio.size)
                 sink.drain()
             } catch (e: Exception) {

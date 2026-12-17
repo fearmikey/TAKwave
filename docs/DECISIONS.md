@@ -604,12 +604,6 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     Broadcast, the radio transmitted TAKwave's datagrams to 255.255.255.255. Whether a second
     radio delivers them to its phone is still to be confirmed (TODO).
 
-## Device transfer
-
-162. **Backup and device-to-device transfer are both off** (`res/xml/data_extraction_rules.xml`
-    excludes every domain). For apps targeting Android 12 or later, `allowBackup="false"` (49)
-    only stops cloud backup; a phone-to-phone transfer would still have copied the key files and
-    the passphrase to the new phone. Keys must be loaded again on a new phone, by design.
 ## Gateway lifecycle
 
 158. **A new engine waits for the old one to release its devices; restarts use no fixed delay.**
@@ -624,6 +618,7 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     that `stop()` overtook releases what it opened itself. The service also ignores a second
     start request while the first is still setting up, so the Start button, a restart and a USB
     attach arriving together can never build two engines fighting over the same port and radio.
+
 ## Catch-up for late TAK clients
 
 160. **A TAK client that connects gets the picture heard on the air so far** (`core/gateway/
@@ -638,6 +633,7 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     the client receives live traffic, which leaves room in its 256-event queue (61). Kept in
     memory only; a gateway restart starts empty. Only traffic heard on the air is included;
     events from other local clients are relayed live as before (25).
+
 ## Alert notifications
 
 161. **An emergency alert heard on the air raises a heads-up notification** on its own
@@ -697,3 +693,55 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     the exemption stays reachable from the setup guide's permissions page. A placeholder
     callsign (N0CALL) is warned about on Status, in Settings and in the guide but not refused:
     acoustic desk tests use it, and the transmit rules already require a valid callsign.
+## Failed sends
+
+163. **A frame only counts as sent once the transport says it went out.** The gateway hands out
+    the next frame (`Gateway.nextFrame`) and the engine reports back (`onSent` /
+    `onSendFailed`). Before, taking a frame off the queue counted as sending it: a failed send
+    lost the message and marked every station in range as having it, so store and forward never
+    sent it again. Now a failed fresh message goes back on the queue with its original age (it
+    still expires 2 minutes after the client sent it) ahead of others of its priority,
+    unless a newer version of the same marker or position is queued by then; it is dropped
+    after 5 failed sends, so a frame that can never go out (longer than the TX timeout) is not
+    retried for the whole 2 minutes. A failed repeat or relay records nothing and is due again
+    10 s later. A failed position report hands its report counter back, so receivers do not
+    count a report that never existed as missed. While a transport reports its link down
+    (`FrameTransport.linkUp`: KISS TNC, P25/DMR and serial data radios; always up for the soft
+    modem) the engine does not take anything off the queue at all and logs once how many
+    messages are waiting; the Status screen's TX queue count shows them. `pollFrame` (take and
+    count as sent) stays for callers whose send cannot fail, such as the tests.
+## Engine robustness
+
+164. **Refused client events are reported in the packet log, rate-limited.** `ClientOutcome.
+    rejected` marks events a client meant for the air that cannot go out: unreadable CoT (bad
+    XML, no uid/type, position missing or out of range), an incomplete GeoChat, an alert type
+    that is not carried, no callsign, a full queue. They used to reach only `Log.d`, so ATAK
+    showed a sent message that never left the phone with no trace on the device. Routine
+    filtering (pings, traffic that came from RF, CoT types TAKwave never carries) stays out of
+    the log: ATAK sends those constantly. One INFO line per reason per 10 s (`NoteThrottle`,
+    64 reasons tracked), with the count held back since the last one, so a misbehaving client
+    cannot push everything else out of the 500-line log.
+165. **A failed audio input is reported and reopened.** Before, the soft modem's receive thread
+    ended on the first read error and nothing said so. Now it closes the input, shows the
+    reason as a Status warning and a log line (input level 0, "audio input failed" after the
+    radio name) and reopens the input through `reopenSource` after 1, 2, 5, 10 and then every
+    30 s, preferring the chosen device. While the input is down the channel counts as clear:
+    TAKwave keeps transmitting without carrier sense rather than going silent, which is what the
+    dead receiver did before too (its carrier detect froze). A transport without
+    `reopenSource` reports the failure and stays down.
+166. **Audio aborts are only cleared before keying, and keying re-checks for a stop.**
+    `AudioSink.begin()` clears an earlier abort at the start of each transmission, under the
+    transmit lock, before the watchdog is armed and PTT keyed; `write` no longer clears it. An
+    abort from the watchdog, a USB detach or a lost Bluetooth PTT that lands between keying and
+    the first audio therefore still stops the audio. After keying, the transport checks again
+    that it has not been closed and, if it has, sends nothing and releases PTT in its `finally`.
+    Also: a client reader or writer thread that hits an `Error` (not just an `Exception`) now
+    logs it and drops only that client instead of taking the app down, and "Send test PLI" is
+    refused while no local position is known instead of sending 0,0.
+
+## Device transfer
+
+162. **Backup and device-to-device transfer are both off** (`res/xml/data_extraction_rules.xml`
+    excludes every domain). For apps targeting Android 12 or later, `allowBackup="false"` (49)
+    only stops cloud backup; a phone-to-phone transfer would still have copied the key files and
+    the passphrase to the new phone. Keys must be loaded again on a new phone, by design.
