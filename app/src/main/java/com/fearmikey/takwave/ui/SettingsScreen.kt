@@ -1153,12 +1153,16 @@ internal fun IntSetting(
     range: IntRange,
     /** Returns a reason when an in-range value is still not allowed. */
     reject: (Int) -> String? = { null },
+    /** Told whether the field's text is a value that can be stored (a page may block Next while not). */
+    onValidity: (Boolean) -> Unit = {},
     onChange: (Int) -> Unit,
 ) {
     var text by rememberSaveable { mutableStateOf(value.toString()) }
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(value) { text = FieldSync.shown(text, value.toString(), focused) }
     val check = IntField.check(text, range, reject)
+    val valid = check is IntField.Check.Valid
+    LaunchedEffect(valid) { onValidity(valid) }
     // Read by the commit below, which also runs from onDispose after this composition is gone.
     val latest by rememberUpdatedState(Triple(check, value, onChange))
     fun commit() {
