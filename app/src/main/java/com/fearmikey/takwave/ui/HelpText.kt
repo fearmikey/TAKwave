@@ -370,16 +370,6 @@ object HelpText {
             "reader and paste the text into TAKwave), as a file, or as text. TAKwave always shows what would " +
             "change and asks before applying a profile."
 
-    const val SESSION_EXPORT =
-        "Export session writes what this station heard since the gateway last started: each station with " +
-            "its positions and the times they were heard, as GPX (map and GIS apps) or KML (ATAK, Google Earth), " +
-            "and the packet log as CSV or text.\n\n" +
-            "Your own track is included when your position is known. Markers and alerts passed on by a relay " +
-            "are marked as relayed copies. Up to 500 positions are kept per station; older ones are dropped first. " +
-            "The history is kept until the gateway starts again or the app is closed.\n\n" +
-            "The files are made on this phone. Share sends them to an app you pick; Save to puts them in a folder. " +
-            "Keys, passphrases and settings are never included."
-
     const val CHANNEL_HEALTH =
         "How busy the radio channel has been over the last 10 minutes.\n\n" +
             "Channel busy is the share of time a packet was being received. Above about half, packets start to " +
@@ -394,6 +384,16 @@ object HelpText {
             "is packet radio that is not TAKwave (for example APRS). Unreadable means TAKwave packets that " +
             "could not be decoded, often a key or encryption mismatch.\n\n" +
             "Under Heard, the percentage after a station is the share of its position reports that arrived here."
+
+    const val SESSION_EXPORT =
+        "Export session writes what this station heard since the gateway last started: each station with " +
+            "its positions and the times they were heard, as GPX (map and GIS apps) or KML (ATAK, Google Earth), " +
+            "and the packet log as CSV or text.\n\n" +
+            "Your own track is included when your position is known. Markers and alerts passed on by a relay " +
+            "are marked as relayed copies. Up to 500 positions are kept per station; older ones are dropped first. " +
+            "The history is kept until the gateway starts again or the app is closed.\n\n" +
+            "The files are made on this phone. Share sends them to an app you pick; Save to puts them in a folder. " +
+            "Keys, passphrases and settings are never included."
 
     const val EMERGENCY =
         "When someone raises an alert in ATAK (911, Ring The Bell, In Contact), TAKwave sends it ahead of " +
