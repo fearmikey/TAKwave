@@ -975,10 +975,10 @@ class RadioEngine(
         }
         // Without a position it would go out as 0,0: a marker off West Africa on every teammate's map.
         val pos = gw.localPosition ?: run {
-            val message = "Test PLI not sent: no position yet. Connect ATAK (with GPS or a set position) first."
-            log.add(LogKind.ERROR, message)
+            log.add(LogKind.ERROR, "Test PLI not sent: no position yet. Connect ATAK (with GPS or a set position) first.")
+            // Short enough for a two-line toast: Android 12+ cuts toast text off after two lines.
             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(context, "Test PLI not sent: no position from ATAK yet", android.widget.Toast.LENGTH_LONG).show()
             }
             return
         }

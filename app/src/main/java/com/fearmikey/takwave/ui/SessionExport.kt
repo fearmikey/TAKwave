@@ -107,7 +107,7 @@ private fun SessionExportDialog(container: AppContainer, onDismiss: () -> Unit) 
                 }
                 Text(since, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "Files are made on this phone. Share sends them to an app you pick; Save puts them in a folder. " +
+                    "Files are made on this phone. Share sends them to an app you pick; Save to… puts them in a folder you pick. " +
                         "Encryption keys and settings are never included. " +
                         "Up to ${SessionRecorder.DEFAULT_MAX_POINTS} positions are kept per station.",
                     style = MaterialTheme.typography.bodySmall,
