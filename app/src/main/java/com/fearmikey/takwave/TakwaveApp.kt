@@ -6,6 +6,7 @@ import android.content.Context
 import com.fearmikey.takwave.data.KeyFiles
 import com.fearmikey.takwave.data.SettingsStore
 import com.fearmikey.takwave.data.StateFile
+import com.fearmikey.takwave.core.export.SessionRecorder
 import com.fearmikey.takwave.engine.PacketLog
 import com.fearmikey.takwave.engine.RadioEngine
 import com.fearmikey.takwave.engine.RadioStatus
@@ -76,6 +77,9 @@ class AppContainer(context: Context) {
     val keyFiles = KeyFiles(context)
     val status = MutableStateFlow(RadioStatus())
     val log = PacketLog()
+
+    /** What was heard during the current (or last) gateway session, for the after-action export. */
+    val session = SessionRecorder()
     val stateFile = StateFile(context)
 
     /**

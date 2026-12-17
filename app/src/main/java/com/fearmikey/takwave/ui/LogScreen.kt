@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -32,9 +31,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fearmikey.takwave.AppContainer
 import com.fearmikey.takwave.engine.LogEntry
 import com.fearmikey.takwave.engine.LogKind
-import com.fearmikey.takwave.net.Sharing
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -42,7 +38,6 @@ import java.util.Locale
 @Composable
 fun LogScreen(container: AppContainer) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val entries by container.log.entries.collectAsStateWithLifecycle()
     val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.ROOT) }
 
@@ -55,16 +50,7 @@ fun LogScreen(container: AppContainer) {
                 val clipboard = context.getSystemService(ClipboardManager::class.java)
                 clipboard.setPrimaryClip(ClipData.newPlainText("TAKwave log", container.log.asText()))
             }) { Text("Copy") }
-            OutlinedButton(onClick = {
-                val text = container.log.asText()
-                scope.launch(Dispatchers.IO) {
-                    try {
-                        Sharing.shareLog(context.applicationContext, text)
-                    } catch (e: Exception) {
-                        container.log.add(LogKind.ERROR, "Log export failed: ${e.message}")
-                    }
-                }
-            }) { Text("Export") }
+            SessionExportButton(container, label = "Export")
             OutlinedButton(onClick = { container.log.clear() }) { Text("Clear") }
         }
         if (entries.isEmpty()) {

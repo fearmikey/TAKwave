@@ -9,6 +9,12 @@ All notable changes to TAKwave are recorded here. The format follows
 
 ### Added
 
+- **After-action export.** "Export session" under the Heard list on Status (and Export on the
+  Log screen) writes the stations heard since the gateway last started, with their position
+  tracks and times, as GPX or KML (opens in ATAK and Google Earth), and the packet log as CSV.
+  Share the file or save it to a folder; it is made on the phone, with no network use. Your
+  own track is included when your position is known, relayed store-and-forward copies are
+  marked, and keys or settings are never included. Up to 500 positions are kept per station.
 - **Alert receipts: the person who raised an alert sees who heard it.** When TAKwave hears
   another station's emergency alert (911, Ring The Bell, In Contact...), it sends one short
   receipt a few seconds later with your ATAK callsign and position. The author's Status alert

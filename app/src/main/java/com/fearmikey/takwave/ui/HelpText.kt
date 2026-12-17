@@ -385,6 +385,16 @@ object HelpText {
             "could not be decoded, often a key or encryption mismatch.\n\n" +
             "Under Heard, the percentage after a station is the share of its position reports that arrived here."
 
+    const val SESSION_EXPORT =
+        "Export session writes what this station heard since the gateway last started: each station with " +
+            "its positions and the times they were heard, as GPX (map and GIS apps) or KML (ATAK, Google Earth), " +
+            "and the packet log as CSV or text.\n\n" +
+            "Your own track is included when your position is known. Markers and alerts passed on by a relay " +
+            "are marked as relayed copies. Up to 500 positions are kept per station; older ones are dropped first. " +
+            "The history is kept until the gateway starts again or the app is closed.\n\n" +
+            "The files are made on this phone. Share sends them to an app you pick; Save to puts them in a folder. " +
+            "Keys, passphrases and settings are never included."
+
     const val EMERGENCY =
         "When someone raises an alert in ATAK (911, Ring The Bell, In Contact), TAKwave sends it ahead of " +
             "all other traffic and repeats it every 30 seconds with the latest position until it is canceled " +

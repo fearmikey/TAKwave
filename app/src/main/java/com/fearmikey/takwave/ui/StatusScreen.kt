@@ -246,7 +246,7 @@ fun StatusScreen(container: AppContainer, settings: Settings, status: RadioStatu
             }
         }
 
-        Section("Heard") {
+        Section("Heard", info = HelpText.SESSION_EXPORT) {
             if (status.heard.isEmpty()) {
                 Text("No stations heard yet.", style = MaterialTheme.typography.bodyMedium)
             } else {
@@ -256,6 +256,7 @@ fun StatusScreen(container: AppContainer, settings: Settings, status: RadioStatu
                     HeardRow(h, status.localPosition, now)
                 }
             }
+            SessionExportButton(container, Modifier.padding(top = 8.dp))
         }
     }
 }
