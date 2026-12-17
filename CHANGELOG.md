@@ -23,6 +23,18 @@ All notable changes to TAKwave are recorded here. The format follows
   alert, updates quietly while the alert is repeated, and goes away when the alert is canceled.
   The channel ("Emergency alerts heard") can be silenced in Android's settings.
 
+### Changed
+
+- **Help and setup texts match what the app does now.** The microphone help says that KISS
+  TNCs and P25, DMR, D-STAR and NXDN radios work without the permission; the Nearby devices
+  help and setup card name every Bluetooth use (Bluetooth LE TNCs, a Bluetooth adapter on a P25
+  radio, D-STAR and NXDN radios on Bluetooth); the notification help says that refusing also
+  hides the emergency alert pop-ups. The Channel settings page no longer calls a P25, DMR,
+  D-STAR or NXDN radio a KISS TNC, the P25 settings say what the APX 8000 field test confirmed,
+  and the Welcome and About screens mention digital radios.
+- **Updated store description** with the current features (emergency alerts, store and
+  forward, FX.25, Bluetooth and digital radios, team profiles, radio guide).
+
 ### Fixed
 
 - **A broken audio input no longer stops receiving for good without a word.** When the

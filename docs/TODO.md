@@ -122,7 +122,11 @@ has been run end to end.
       them, key import or gateway start fails with "this Android version does not support the
       selected algorithm". EC P-256 with AES-GCM works everywhere.
 - [ ] R8 release build behavior at runtime (it builds; it has not been run).
-- [ ] Reproducible build: settings are in place but two independent builds have not been compared.
+- [ ] Reproducible build on F-Droid's side. `scripts/build-release.sh` builds the pushed tag from a
+      clean clone with the recipe's build steps, and compares that unsigned build with the signed APK
+      using fdroidserver's `verify_apks` when fdroidserver is installed (AGENTS.md). F-Droid's build
+      server has not yet rebuilt a release and verified it against the published APK: the app is
+      not in F-Droid yet.
 
 ## Not implemented
 
@@ -171,8 +175,6 @@ has been run end to end.
 - [ ] **Instrumented and UI tests.** All tests are JVM tests in `:core`.
 - [ ] **Light theme and translations.**
 
-## Before the first tagged release
+## Store listing
 
-- [ ] Replace the `commit` placeholder in `fdroid/com.fearmikey.takwave.yml` with the tagged commit.
 - [ ] Add screenshots under `fastlane/metadata/android/en-US/images/phoneScreenshots/`.
-- [ ] Build the signed `app-release.apk` and attach it to the GitHub release.
