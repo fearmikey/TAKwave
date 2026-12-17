@@ -252,6 +252,10 @@ data class Settings(
     val repeatGapS: Int = 120,
     /** Most repeats (re-sends and relays together) per ten minutes. */
     val repeatBudget: Int = 6,
+    /** Tell the author of an emergency alert heard on the air that this station heard it (one small receipt). */
+    val alertReceipts: Boolean = true,
+    /** Confirm chat messages for everyone or for this station's TAK client with a receipt. Off by default. */
+    val chatReceipts: Boolean = false,
     /** Send own packets as FX.25 (soft modem only). */
     val fx25: Fx25Mode = Fx25Mode.OFF,
     /** False until the first-run setup guide has been finished or skipped. */
@@ -513,6 +517,8 @@ class SettingsStore(context: Context) {
             repeatMax = p[REPEAT_MAX] ?: d.repeatMax,
             repeatGapS = p[REPEAT_GAP] ?: d.repeatGapS,
             repeatBudget = p[REPEAT_BUDGET] ?: d.repeatBudget,
+            alertReceipts = p[ALERT_RECEIPTS] ?: d.alertReceipts,
+            chatReceipts = p[CHAT_RECEIPTS] ?: d.chatReceipts,
             fx25 = enumOf(p[FX25], d.fx25),
             onboardingDone = p[ONBOARDING_DONE] ?: d.onboardingDone,
             batteryPromptDismissed = p[BATTERY_PROMPT_DISMISSED] ?: d.batteryPromptDismissed,
@@ -601,6 +607,8 @@ class SettingsStore(context: Context) {
         p[REPEAT_MAX] = s.repeatMax
         p[REPEAT_GAP] = s.repeatGapS
         p[REPEAT_BUDGET] = s.repeatBudget
+        p[ALERT_RECEIPTS] = s.alertReceipts
+        p[CHAT_RECEIPTS] = s.chatReceipts
         p[FX25] = s.fx25.name
         p[ONBOARDING_DONE] = s.onboardingDone
         p[BATTERY_PROMPT_DISMISSED] = s.batteryPromptDismissed
@@ -693,6 +701,8 @@ class SettingsStore(context: Context) {
         val REPEAT_MAX = intPreferencesKey("repeat_max")
         val REPEAT_GAP = intPreferencesKey("repeat_gap_s")
         val REPEAT_BUDGET = intPreferencesKey("repeat_budget")
+        val ALERT_RECEIPTS = booleanPreferencesKey("alert_receipts")
+        val CHAT_RECEIPTS = booleanPreferencesKey("chat_receipts")
         val FX25 = stringPreferencesKey("fx25")
         val RADIO_SERVICE = stringPreferencesKey("radio_service")
         val RADIO_BAND = stringPreferencesKey("radio_band")

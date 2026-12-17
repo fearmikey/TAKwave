@@ -28,7 +28,7 @@
           "files": ["modem/AfskModulator.kt", "modem/AfskDemodulator.kt", "modem/Fir.kt"]
         },
         "codec": {
-          "responsibility": "Over-air binary payload (PLI/Chat/Marker/Emergency), field encodings and caps, the extension byte (hop count, age, PLI report counter), payload encryption suites and key loading",
+          "responsibility": "Over-air binary payload (PLI/Chat/Marker/Emergency/Receipt), field encodings and caps, the extension byte (hop count, age, PLI report counter), payload encryption suites and key loading",
           "files": ["codec/Messages.kt", "codec/PacketCodec.kt", "codec/PayloadCrypto.kt"],
           "notes": "PayloadCrypto.kt holds PayloadCipher, AeadCipher (suites 0/1), EciesCipher (suites 2/3), KeyLoader (passphrase, key files, PEM, ECDH, HKDF). PacketCodec.encode(hiddenSource=) writes a version-1 hidden-source packet (station address sealed after the type byte; refuses without a cipher); decode returns it as DecodeResult.Ok.hiddenSource. Encrypting codecs always reserve Wire.HIDDEN_SOURCE_MAX_SIZE in chats."
         },
@@ -37,8 +37,8 @@
           "files": ["cot/CotEvent.kt", "cot/CotParser.kt", "cot/CotStreamSplitter.kt", "cot/CotMapper.kt", "cot/CotBuilder.kt"]
         },
         "sched": {
-          "responsibility": "Injected clock, PLI scheduler, priority TX queue (alerts > chat > markers > PLI), loop guard, p-persistent CSMA, time-slot schedule and channel access, geo helpers, store and forward (RepeatConfig limits, RepeatStore, SeenCache, and their binary save/restore via HeldMessageIo), EmergencyBeacon (repeats own active alerts every 30 s, cancel 3 times)",
-          "files": ["sched/Scheduling.kt", "sched/SlotSchedule.kt", "sched/StoreForward.kt", "sched/EmergencyBeacon.kt"]
+          "responsibility": "Injected clock, PLI scheduler, priority TX queue (alerts > chat > markers > PLI), loop guard, p-persistent CSMA, time-slot schedule and channel access, geo helpers, store and forward (RepeatConfig limits, RepeatStore, SeenCache, and their binary save/restore via HeldMessageIo), EmergencyBeacon (repeats own active alerts every 30 s, cancel 3 times), ReceiptScheduler (which receipts this station sends and when: alert receipts once per raising after a random delay, opt-in chat receipts batched and rate-limited; ReceiptConfig)",
+          "files": ["sched/Scheduling.kt", "sched/SlotSchedule.kt", "sched/StoreForward.kt", "sched/EmergencyBeacon.kt", "sched/Receipts.kt"]
         },
         "stats": {
           "responsibility": "Rolling 10-minute channel statistics in 10 s buckets: channel busy, own air time, RX/TX event counts (ChannelEvent), snapshot as ChannelHealth",
@@ -57,8 +57,8 @@
           "files": ["profile/TeamProfile.kt"]
         },
         "gateway": {
-          "responsibility": "I/O-free heart of the app: client CoT -> queue -> AX.25 frames, and RF frames -> CoT; optional hideSource (AX.25 source Gateway.HIDDEN_SOURCE = TAKWV-15, real address inside the ciphertext; receive uses the inner address as source everywhere); heard-station table with PLI loss from report-counter gaps; heard alerts and own alerts; RxKind on every RF outcome for statistics; feeds RepeatStore and emits re-sent/relayed frames (TxKind) when the queue is empty; saveState/restoreState for store-and-forward persistence",
-          "files": ["gateway/Gateway.kt", "gateway/CatchUp.kt", "gateway/NoteThrottle.kt"]
+          "responsibility": "I/O-free heart of the app: client CoT -> queue -> AX.25 frames, and RF frames -> CoT; optional hideSource (AX.25 source Gateway.HIDDEN_SOURCE = TAKWV-15, real address inside the ciphertext; receive uses the inner address as source everywhere); heard-station table with PLI loss from report-counter gaps; heard alerts and own alerts; RxKind on every RF outcome for statistics; feeds RepeatStore and emits re-sent/relayed frames (TxKind) when the queue is empty; saveState/restoreState for store-and-forward persistence; receipts: ReceiptLedger matches receipts heard against own alerts and chat (short ids), produces ReceiptNotice lines and CoT for clients, and feeds RepeatStore.onReceipt",
+          "files": ["gateway/Gateway.kt", "gateway/CatchUp.kt", "gateway/Receipts.kt", "gateway/NoteThrottle.kt"]
         },
         "io": {
           "responsibility": "Boundary interfaces (AudioSink, AudioSource, Ptt, FrameTransport with lastAirtimeMs), the transports (soft modem with optional FX.25 transmit; KissStreamTransport: KISS over any byte stream given a function that opens a KissLink, with reconnect, connected flag and de-duplicated onStatus messages; KissTcpTransport is its TCP subclass; P25DataTransport: one AX.25 frame per UDP datagram over PPP or SLIP to a P25 radio's packet data port; connect returns a P25Line (KissLink + description + readBufferSize + openIp factory; P25Line.serial for PPP/SLIP, P25Line.usbNetwork for RNDIS/ECM) so each connect can detect first; onLinkUp reports negotiated addresses; reconnect, ping replies and air-time pacing; config P25DataConfig (destinations, port, DEFAULT_PORT 50125; P25DataConfig.dmr() = DMR pacing 1.2 kbit/s + 500 ms); P25Line.usbNetwork(multicastDelivery) for DMR; the same transport carries the DMR_DATA backend; SerialDataTransport: owns a KissStreamTransport (onRaw hook + sendRaw) for byte-pipe radios; each frame = AX.25 frame + FCS as KISS (SerialEncoding.BINARY) or a `TW1:`+Base64+CRLF line (TEXT), both always decoded; bad FCS dropped (badFrames); onDiagnostic for damaged frames, foreign text lines and rate-limited raw bytes; paced by throughput/key-up (defaults SerialDataProfile DSTAR_SLOW 900 bps / DSTAR_FAST 2800 / NXDN 1800). P25DataTransport.onIgnored reports non-TAKwave datagrams (P25DataTransport.hex); P25DataTransport.onUndelivered reports ICMP errors that quote one of the station's own datagrams (UDP to the configured port), naming the reporter (the radio's cable address or another); send() succeeding only means the radio took the datagram on the cable; P25DataConfig.P25_THROUGHPUT_BPS/P25_KEY_UP_MS), the parser for operator-typed PTT command strings, BleKiss (Bluetooth LE KISS service/characteristic/CCCD UUIDs, MTU payloadSize, split into write-sized pieces) and ByteQueueInputStream (blocking InputStream fed with chunks from callbacks: offer/end/fail/close, bounded, counts dropped)",
@@ -168,6 +168,13 @@
       "RF: Gateway.onRfFrame -> SeenCache (a cancel is a newer version; old alerts OUTDATED) -> rfAlerts (heardAlerts) -> CotBuilder.emergency (stale 10 min); author's repeats of an active alert are delivered every time",
       "Relay stations: RepeatStore holds and relays alerts like chat (ranked first); own alerts are never in RepeatStore",
       "RadioEngine.publish -> RadioStatus.ownAlerts / heardAlerts -> StatusScreen alert cards and the service notification"
+    ],
+    "receipts": [
+      "RF alert/chat from another station -> Gateway.onRfFrame (same protection as ours, not our own clients' uids, chat only for All Chat Rooms or a local uid) -> sched/ReceiptScheduler.onAlertHeard / onChatHeard",
+      "Gateway.nextFrame -> ReceiptScheduler.due (alert: 1-6 s random delay, local TAK callsign and position; chat: 8-12 s window, 16 ids, 1 frame/15 s, 12/10 min) -> TxQueue (alert receipt after alerts, chat receipt with chat) -> codec type 5, never held or relayed",
+      "RF receipt -> Gateway.onReceipt (dropped if it carries a hop count) -> gateway/ReceiptLedger.onReceipt (short ids vs own active alerts / own chats of the last 3 h) -> RfOutcome.notices (log line, GeoChat line from 'TAKwave' for an alert, b-t-f-d for the first chat confirmation) -> RepeatStore.onReceipt (station counts as covered; a repeat pending only for it is called off)",
+      "RadioEngine.onRfFrame logs notices and sends their CoT to all clients; RadioEngine.publish -> RadioStatus.alertHeardBy / chatDeliveries -> StatusScreen own alert card and 'My chat messages'",
+      "Settings alertReceipts (default on), chatReceipts (default off) -> RadioEngine -> ReceiptConfig; Settings > Channel section 'Receipts'"
     ],
     "fx25": "Settings.fx25 -> ModemConfig.fx25CheckBytes -> AfskModulator.modulate -> ax25/Fx25.encodeFrame (falls back to plain HDLC when too long). Receive: every AfskDemodulator slicer feeds bits to HdlcDeframer and Fx25Receiver -> ReedSolomon.decode -> HdlcDeframer on the corrected data -> deliver (CRC de-dup; fecRecovered counts frames only FX.25 got)",
     "channelHealth": "RadioEngine: status thread samples SoftModemTransport.state into stats/ChannelStats (busy/idle, not TX) and adds deltas of fecRecovered and Gateway.queueDropped; onRfFrame counts RfOutcome.kind; transmitLoop records lastAirtimeMs or TX_FAILED -> ChannelStats.snapshot -> RadioStatus.health -> StatusScreen. PLI loss: Gateway encodes a station-wide report counter (extension bit 5) on PLIs; receivers count gaps per source into HeardStation.pliReceived/pliMissed",

@@ -2,6 +2,8 @@
 package com.fearmikey.takwave.engine
 
 import com.fearmikey.takwave.core.codec.EmergencyMessage
+import com.fearmikey.takwave.core.gateway.AlertHeardBy
+import com.fearmikey.takwave.core.gateway.ChatDelivery
 import com.fearmikey.takwave.core.gateway.HeardAlert
 import com.fearmikey.takwave.core.gateway.HeardStation
 import com.fearmikey.takwave.core.io.RfState
@@ -49,6 +51,10 @@ data class RadioStatus(
     val ownAlerts: List<EmergencyMessage> = emptyList(),
     /** Emergency alerts heard on the air and not canceled. */
     val heardAlerts: List<HeardAlert> = emptyList(),
+    /** Stations that confirmed hearing each of [ownAlerts], by alert uid. */
+    val alertHeardBy: Map<String, List<AlertHeardBy>> = emptyMap(),
+    /** This station's latest chat messages and the stations that confirmed them; empty unless receipts are in use. */
+    val chatDeliveries: List<ChatDelivery> = emptyList(),
     /** Channel statistics over the last 10 minutes; null while stopped. */
     val health: ChannelHealth? = null,
 )
