@@ -69,7 +69,11 @@ data class PliConfig(
  * keeps only the newest report per uid and releases it on the base interval, or sooner (but not
  * before the minimum interval) when the station has moved or turned.
  */
-class PliScheduler(private val config: PliConfig = PliConfig()) {
+class PliScheduler(config: PliConfig = PliConfig()) {
+    /** Can change while running; the next [due] uses it (DECISIONS 176). */
+    @Volatile
+    var config: PliConfig = config
+
     private class Entry(var latest: PliMessage, var updatedAt: Long) {
         var fresh = true
         var lastSentAt: Long? = null

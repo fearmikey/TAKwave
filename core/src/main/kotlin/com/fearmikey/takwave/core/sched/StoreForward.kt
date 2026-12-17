@@ -176,7 +176,11 @@ class SeenCache(private val ttlMs: Long = 3 * 60 * 60_000L, private val maxEntri
  * Every transmission is subject to the limits in [RepeatConfig]. Hearing anyone else send the
  * same message cancels a pending repeat. The caller serializes access (the Gateway lock).
  */
-class RepeatStore(private val config: RepeatConfig = RepeatConfig(), private val random: java.util.Random = java.util.Random()) {
+class RepeatStore(config: RepeatConfig = RepeatConfig(), private val random: java.util.Random = java.util.Random()) {
+    /** Changed while running with [reconfigure]. */
+    var config: RepeatConfig = config
+        private set
+
     /**
      * A message to transmit now. [relayed] is true when it was written by another station;
      * [originMs] is when its author first sent it, for the age field.
@@ -333,6 +337,26 @@ class RepeatStore(private val config: RepeatConfig = RepeatConfig(), private val
         if (e.dueAtMs == null) return true
         e.dueAtMs = maxOf(e.dueAtMs!!, retryAtMs)
         return true
+    }
+
+    /**
+     * Applies [newConfig] while running (DECISIONS 176): held messages of a kind now switched off,
+     * past the new hold time or already repeated as often as now allowed are dropped, and the
+     * capacity applies. The budget and gap apply from the next repeat on. Returns how many
+     * messages were dropped.
+     */
+    fun reconfigure(newConfig: RepeatConfig, nowMs: Long): Int {
+        config = newConfig
+        val before = entries.size
+        entries.values.removeIf { e ->
+            (if (e.relayed) !newConfig.relay else !newConfig.resendOwn) ||
+                nowMs - e.createdMs > newConfig.holdMs || e.repeats >= newConfig.maxRepeats
+        }
+        for (relayed in listOf(false, true)) {
+            val sameKind = entries.entries.filter { it.value.relayed == relayed }
+            sameKind.take((sameKind.size - newConfig.capacity).coerceAtLeast(0)).forEach { entries.remove(it.key) }
+        }
+        return before - entries.size
     }
 
     internal fun writeTo(out: DataOutput) {
