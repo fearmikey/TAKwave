@@ -649,3 +649,39 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     the Status screen shows it for, or when the gateway stops. It deliberately is not an alarm
     category and does not bypass Do Not Disturb. Operators who find it redundant with ATAK
     silence the channel in Android's settings. Own alerts get no heads-up (the operator raised them).
+## Settings that save what you see
+
+167. **Settings are saved in the settings store's own scope, and a number only when the whole
+    entry is valid.** Saves used to run in the coroutine scope of the screen or dialog that
+    started them, so closing it right away (Apply in the team profile dialog, Back on a page)
+    cancelled the save; Apply lost the profile most of the time. `SettingsStore.launchUpdate`
+    runs them in a scope that outlives screens, on the main thread so they keep their order.
+    Number fields used to store every valid prefix while typing (9 on the way to 99, 7000 on the
+    way to 70000), so an entry that ended invalid left a value the operator never chose. They
+    now store when the operator leaves the field, presses Done or leaves the page, and only
+    when the whole entry is valid (`core/settings/IntField`); the error then says which value is
+    kept. Text fields still store on every keystroke (any prefix of a host or passphrase is as
+    valid as the whole), and every field follows a stored value changed elsewhere, such as by a
+    team profile, unless the operator is typing in it. A blank KISS host is refused at Start,
+    restart and in the setup guide (`Settings.startProblem`) because the socket library treats
+    it as the phone itself.
+168. **ECDH and ECIES have separate key slots.** Both modes used one private and one public key
+    file, so switching from ECDH to ECIES silently turned the ECDH peer's public key into the
+    "team public key" and the operator's own private key into the "team private key": packets
+    were then encrypted to the peer alone, with no warning. Each mode now has its own two files
+    (`ecdh-private.pem`, `ecdh-peer-public.pem`, `team-public.pem`, `team-private.pem`). Two
+    alternatives were rejected: clearing keys on every mode change (a quick look at the other
+    mode, or a team profile that changes the mode, would delete keys the operator still needs)
+    and a confirm dialog on switching (it still left one set of files meaning two different
+    things). Files imported with 0.4.1 or earlier carry no record of their mode; they are given
+    to the pair mode that is selected when Security is next opened or the gateway next starts,
+    which is the mode they were imported for unless the operator switched modes before
+    updating. A slot that already holds a key is never overwritten. Key contents are never
+    logged or shown; only the existing non-secret descriptions and public key ids are.
+169. **Hand-set pacing belongs to the radio it was set for.** `radioDataBps` and `radioKeyUpMs`
+    were one pair shared by every digital backend, so 9600 bit/s tuned for a P25 radio would
+    pace a 1200 bit/s D-STAR radio picked later and overrun it. Every settings change now drops
+    the overrides when the radio they belong to (`Settings.radioPacingScope`: the backend, plus
+    the radio type for D-STAR/NXDN) changed in the same edit, unless that edit set them too.
+    One pair is kept rather than one per radio: an operator rarely switches between digital
+    radios, and defaults are the safe thing to fall back to.

@@ -67,13 +67,8 @@ internal fun DmrDataSettings(settings: Settings, deviceTick: Int, update: ((Sett
 
     Spacer(Modifier.height(8.dp))
     Text("Send to", style = MaterialTheme.typography.labelLarge)
-    TextSetting(
-        label = "Talkgroup ID (0 for none)",
-        value = settings.dmrTalkgroup.toString(),
-        error = if (settings.dmrTalkgroup != 0 && !DmrIp.validId(settings.dmrTalkgroup)) "1 to ${DmrIp.MAX_ID}, or 0" else null,
-        onChange = { v -> v.toIntOrNull()?.let { n -> update { it.copy(dmrTalkgroup = n) } } },
-        filter = { it.filter { ch -> ch.isDigit() }.take(8) },
-    )
+    // An empty or invalid entry shows an error and keeps the talkgroup that is stored.
+    IntSetting("Talkgroup ID (0 for none)", settings.dmrTalkgroup, 0..DmrIp.MAX_ID) { v -> update { it.copy(dmrTalkgroup = v) } }
     TextSetting(
         label = "Also to these radio IDs (optional)",
         value = settings.dmrRadioIds,

@@ -25,8 +25,13 @@ import com.fearmikey.takwave.core.radio.ChannelWidth
 import com.fearmikey.takwave.core.radio.RadioGuide
 import com.fearmikey.takwave.core.radio.RadioService
 import com.fearmikey.takwave.core.radio.Terrain
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 enum class PttMethod(val label: String) {
     SERIAL("Serial (RTS/DTR)"),
@@ -326,6 +331,28 @@ data class Settings(
             else -> null
         }
 
+    /**
+     * Which radio the pacing overrides belong to: the backend, plus the radio type for serial data
+     * radios (a D-STAR and an NXDN radio pace very differently). Null for backends without pacing.
+     */
+    val radioPacingScope: String?
+        get() = when (backend) {
+            ModemBackend.P25_DATA, ModemBackend.DMR_DATA -> backend.name
+            ModemBackend.SERIAL_DATA -> "${backend.name}:${serialRadioType.name}"
+            else -> null
+        }
+
+    /**
+     * These settings with the pacing overrides dropped when the radio they were set for changed
+     * since [before]. Overrides tuned for one radio (say 9600 bit/s on a P25 radio) would otherwise
+     * pace a slower radio picked later. Overrides changed in the same edit are kept.
+     */
+    fun withPacingScopedTo(before: Settings): Settings =
+        if (radioPacingScope == before.radioPacingScope ||
+            radioDataBps != before.radioDataBps || radioKeyUpMs != before.radioKeyUpMs ||
+            (radioDataBps <= 0 && radioKeyUpMs < 0)
+        ) this else copy(radioDataBps = 0, radioKeyUpMs = -1)
+
     /** The pacing in effect for the selected digital radio backend: the overrides where set, else its defaults. */
     val radioPacing: Pair<Int, Int>
         get() {
@@ -337,6 +364,17 @@ data class Settings(
     val serialRadioProblem: String?
         get() = when {
             serialRadioLink == SerialLinkKind.BLUETOOTH && serialRadioBtDevice.isEmpty() -> "No Bluetooth device chosen for the radio."
+            else -> null
+        }
+
+    /**
+     * Why the gateway must not start with these settings, or null. A blank KISS host would make
+     * the gateway connect to the phone itself instead of the TNC.
+     */
+    val startProblem: String?
+        get() = when {
+            backend == ModemBackend.KISS_TCP && kissHost.isBlank() ->
+                "Enter the KISS TNC host (Settings > Radio & audio) before starting the gateway."
             else -> null
         }
 
@@ -376,9 +414,22 @@ class SettingsStore(context: Context) {
 
     val settings: Flow<Settings> = store.data.map { read(it) }
 
+    /**
+     * Saves outside any screen: a save started from a dialog or a page that closes right after
+     * (Apply in a dialog, leaving a page) is not cancelled with it. On the main thread, so saves
+     * run in the order they were started.
+     */
+    private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     suspend fun update(transform: (Settings) -> Settings) {
-        store.edit { prefs -> write(prefs, transform(read(prefs))) }
+        store.edit { prefs ->
+            val before = read(prefs)
+            write(prefs, transform(before).withPacingScopedTo(before))
+        }
     }
+
+    /** Starts [update] in a scope that outlives the calling screen. */
+    fun launchUpdate(transform: (Settings) -> Settings): Job = saveScope.launch { update(transform) }
 
     private fun read(p: Preferences): Settings {
         val d = Settings()

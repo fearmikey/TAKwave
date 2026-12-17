@@ -32,6 +32,25 @@ All notable changes to TAKwave are recorded here. The format follows
   is closed.
 - **Two quick start requests no longer start two gateways**, and stopping while the gateway is
   still starting no longer leaves the TAK port, the microphone or a radio link open.
+- **Applying a team profile always saves it.** Apply closed the dialog before the change was
+  saved, so most of the time nothing changed.
+- **Number settings store only what you see.** Typing 99 into SSID stored 9, and a KISS port of
+  70000 stored 7000, while the field showed an error. A number is now saved when you leave the
+  field, press Done or leave the page, and only when the whole entry is valid; otherwise the
+  error says the old value is kept.
+- **Settings fields show the current value after a team profile is loaded**, instead of the
+  value from before until the page was reopened.
+- **An empty DMR talkgroup shows an error** instead of silently keeping the old talkgroup.
+- **A blank KISS TNC host is refused.** Start, "Restart gateway now" and the setup guide's Next
+  now ask for the host instead of connecting to the phone itself.
+- **ECDH and ECIES keep separate keys.** Switching from a peer key pair to a team key silently
+  used the peer's public key as the team key and your own private key as the team private key.
+  Each mode now has its own key slots; keys loaded with an older version stay with the mode
+  that is selected when you next open Security (or start the gateway). The "Imported" message
+  no longer stays on screen after switching modes.
+- **Hand-set pacing belongs to one radio.** A data rate and key-up time set by hand for one
+  digital radio (P25, DMR, or a D-STAR or NXDN radio type) were also used after picking a
+  different one; they now go back to that radio's defaults.
 
 ### Security
 

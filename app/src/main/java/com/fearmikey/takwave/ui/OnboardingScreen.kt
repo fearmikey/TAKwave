@@ -39,7 +39,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,7 +56,6 @@ import com.fearmikey.takwave.data.PttMethod
 import com.fearmikey.takwave.data.SerialRadioType
 import com.fearmikey.takwave.data.Settings
 import com.fearmikey.takwave.data.label
-import kotlinx.coroutines.launch
 
 /** How the radio is attached. Picking one decides which quick-start steps follow. */
 private enum class RadioSetup(val label: String, val detail: String) {
@@ -165,9 +163,9 @@ private fun applySetup(s: Settings, setup: RadioSetup): Settings = when (setup) 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OnboardingScreen(container: AppContainer, settings: Settings) {
-    val scope = rememberCoroutineScope()
+    // Saved outside this screen's scope: a value committed as a page closes (Next) is not lost.
     fun update(transform: (Settings) -> Settings) {
-        scope.launch { container.settingsStore.update(transform) }
+        container.settingsStore.launchUpdate(transform)
     }
     fun finish() = update { it.copy(onboardingDone = true) }
 
@@ -209,6 +207,8 @@ fun OnboardingScreen(container: AppContainer, settings: Settings) {
                             enabled = when (step) {
                                 Step.CALLSIGN -> settings.address != null
                                 Step.RADIO -> setup != null
+                                // A blank host would make the gateway connect to the phone itself.
+                                Step.KISS -> settings.startProblem == null
                                 else -> true
                             },
                             onClick = { index++ },
@@ -291,6 +291,13 @@ fun OnboardingScreen(container: AppContainer, settings: Settings) {
                                 filter = { it.trim().take(253) },
                             )
                             IntSetting("KISS TNC port", settings.kissPort, 1..65535) { v -> update { it.copy(kissPort = v) } }
+                            if (settings.kissHost.isBlank()) {
+                                Text(
+                                    "Enter the TNC's host name or IP address to continue.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = WarnAmber,
+                                )
+                            }
                         }
                     }
                     Step.P25 -> {
