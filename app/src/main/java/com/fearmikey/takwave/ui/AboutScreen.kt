@@ -50,7 +50,8 @@ fun AboutScreen() {
             Text("Version $version, by $DEVELOPER", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Carries TAK position reports, chat, markers and emergency alerts over analog VHF/UHF radios. " +
+                "Carries TAK position reports, chat, markers and emergency alerts over VHF/UHF radios: analog FM, " +
+                    "or P25, DMR, D-STAR and NXDN radios with a data port. " +
                     "Free and open source under the GNU GPL v3 or later: no ads, no tracking, no accounts.",
                 style = MaterialTheme.typography.bodyMedium,
             )

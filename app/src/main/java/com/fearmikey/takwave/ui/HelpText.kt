@@ -7,18 +7,23 @@ object HelpText {
         "TAKwave hears the radio through an audio input: a USB sound card, a cable, or the phone's own microphone. " +
             "Android calls all of these \"microphone\" access.\n\n" +
             "The audio is decoded on the phone and never recorded or sent anywhere. Without this permission the " +
-            "software modem cannot receive, so the gateway only works with an external KISS TNC."
+            "software modem cannot receive. Everything that brings its own modem still works without it: a KISS TNC " +
+            "over TCP or Bluetooth, a P25 or DMR radio, or a D-STAR or NXDN radio's data port."
 
     const val NOTIFICATIONS =
         "While the gateway runs, Android requires a permanent notification. It shows whether TAKwave is idle, " +
             "receiving or transmitting, and has a Stop button.\n\n" +
-            "If you refuse, the gateway still runs, but you will not see that notification."
+            "TAKwave also uses notifications to pop up an emergency alert (911, Ring The Bell, In Contact) heard " +
+            "from another station, even when ATAK is closed.\n\n" +
+            "If you refuse, the gateway still runs, but you will see neither the status notification nor the " +
+            "emergency alert pop-ups."
 
     const val NEARBY_DEVICES =
         "Android asks for the \"Nearby devices\" permission before an app may talk to a paired Bluetooth device.\n\n" +
-            "TAKwave only uses it for Bluetooth PTT (sending the key and unkey commands to your radio or adapter) " +
-            "and for a radio with a built-in Bluetooth TNC (exchanging packets with it). It never scans for " +
-            "devices. Skip this if you use neither."
+            "TAKwave only uses it to reach the Bluetooth device you chose: Bluetooth PTT (sending the key and " +
+            "unkey commands to your radio or adapter), a radio with a built-in Bluetooth TNC or a Bluetooth LE TNC, a " +
+            "Bluetooth serial adapter on a P25 radio's data cable, or a D-STAR or NXDN radio's Bluetooth data port. " +
+            "It never scans for devices. Skip this if you use none of these."
 
     const val BATTERY =
         "Android puts apps to sleep when the screen is off to save battery. For TAKwave that means missed packets " +
