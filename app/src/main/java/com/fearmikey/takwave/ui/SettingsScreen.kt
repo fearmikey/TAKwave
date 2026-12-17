@@ -466,7 +466,12 @@ private fun ChannelPage(settings: Settings, status: RadioStatus, update: ((Setti
             }
         } else {
             Text(
-                "With a KISS TNC, error correction, channel access and time slots are set on the TNC.",
+                if (settings.backend == ModemBackend.KISS_TCP || settings.backend == ModemBackend.KISS_BLUETOOTH) {
+                    "With a KISS TNC, error correction, channel access and time slots are set on the TNC."
+                } else {
+                    "With a P25, DMR, D-STAR or NXDN radio, the radio does the modulation and channel access itself, " +
+                        "so FX.25 and time slots do not apply."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(vertical = 8.dp),
             )
@@ -832,7 +837,9 @@ internal fun P25DataSettings(settings: Settings, deviceTick: Int, running: Boole
         "255.255.255.255 sends every packet once to all radios on the channel; the radio needs Limited Broadcast " +
             "enabled. Or list the other radios' air-interface IP addresses: each packet then goes out once per " +
             "address, which costs air time. The radio does the modulation, channel access and keying, so the audio, " +
-            "PTT, transmit and channel access settings are not shown. Not yet tested with a real radio.",
+            "PTT, transmit and channel access settings are not shown. Tested so far: an APX 8000 on USB transmitted " +
+            "TAKwave's packets; reception by a second radio, and radios on a serial or Bluetooth data cable, are " +
+            "not yet tested.",
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.padding(top = 4.dp),
     )
@@ -866,7 +873,8 @@ internal fun BluetoothPttSettings(settings: Settings, update: ((Settings) -> Set
         Text("Write special bytes as \\r, \\n or \\xHH.", style = MaterialTheme.typography.bodySmall)
     }
     Text(
-        "Only PTT goes over Bluetooth; audio still uses the devices chosen above. If the Bluetooth link drops while " +
+        "Only PTT goes over Bluetooth; audio still goes through the audio input and output devices you chose. " +
+            "If the Bluetooth link drops while " +
             "transmitting, the stop command cannot reach the radio, so set a short time-out timer (TOT) on the radio.",
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.padding(top = 4.dp),

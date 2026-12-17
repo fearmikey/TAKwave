@@ -604,12 +604,6 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     Broadcast, the radio transmitted TAKwave's datagrams to 255.255.255.255. Whether a second
     radio delivers them to its phone is still to be confirmed (TODO).
 
-## Device transfer
-
-162. **Backup and device-to-device transfer are both off** (`res/xml/data_extraction_rules.xml`
-    excludes every domain). For apps targeting Android 12 or later, `allowBackup="false"` (49)
-    only stops cloud backup; a phone-to-phone transfer would still have copied the key files and
-    the passphrase to the new phone. Keys must be loaded again on a new phone, by design.
 ## Gateway lifecycle
 
 158. **A new engine waits for the old one to release its devices; restarts use no fixed delay.**
@@ -624,6 +618,7 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     that `stop()` overtook releases what it opened itself. The service also ignores a second
     start request while the first is still setting up, so the Start button, a restart and a USB
     attach arriving together can never build two engines fighting over the same port and radio.
+
 ## Catch-up for late TAK clients
 
 160. **A TAK client that connects gets the picture heard on the air so far** (`core/gateway/
@@ -638,6 +633,7 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     the client receives live traffic, which leaves room in its 256-event queue (61). Kept in
     memory only; a gateway restart starts empty. Only traffic heard on the air is included;
     events from other local clients are relayed live as before (25).
+
 ## Alert notifications
 
 161. **An emergency alert heard on the air raises a heads-up notification** on its own
@@ -666,3 +662,10 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     modem) the engine does not take anything off the queue at all and logs once how many
     messages are waiting; the Status screen's TX queue count shows them. `pollFrame` (take and
     count as sent) stays for callers whose send cannot fail, such as the tests.
+
+## Device transfer
+
+162. **Backup and device-to-device transfer are both off** (`res/xml/data_extraction_rules.xml`
+    excludes every domain). For apps targeting Android 12 or later, `allowBackup="false"` (49)
+    only stops cloud backup; a phone-to-phone transfer would still have copied the key files and
+    the passphrase to the new phone. Keys must be loaded again on a new phone, by design.
