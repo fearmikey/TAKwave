@@ -9,6 +9,16 @@ All notable changes to TAKwave are recorded here. The format follows
 
 ### Added
 
+- **TX audio level and TXDELAY on the Calibrate screen.** Set the level with a slider right
+  under the test tone buttons instead of going back to Settings. While the gateway runs, a
+  "Restart gateway now" button appears after a change, since the gateway reads the level when
+  it starts.
+- **Status shows where LAN clients connect.** With "Allow LAN clients" on, the ATAK connection
+  card lists this phone's network addresses (for example 192.168.43.1:8099) instead of 0.0.0.0.
+- **A warning for placeholder callsigns.** N0CALL (and NOCALL, MYCALL) is flagged on Status, in
+  Settings and in the setup guide as not a real callsign. It is not blocked, so desk tests still
+  work.
+
 - **Continuous integration.** Every push to `master` and every pull request runs the unit
   tests, a debug build (with the FOSS dependency check) and lint on GitHub Actions. Release
   builds are unchanged: still made by `scripts/build-release.sh` from a pushed tag.
@@ -51,6 +61,17 @@ All notable changes to TAKwave are recorded here. The format follows
 - **Hand-set pacing belongs to one radio.** A data rate and key-up time set by hand for one
   digital radio (P25, DMR, or a D-STAR or NXDN radio type) were also used after picking a
   different one; they now go back to that radio's defaults.
+- **Calibrate: the "Alternating" button no longer wraps to one syllable per line**; the tone
+  buttons wrap to a second row on narrow screens.
+- **P25 address fields have one-line labels.** The radio's own name for each address ("mobile
+  computer" IP, "subscriber" IP) moved under the field, where it no longer overlaps the border.
+- **The Battery card on Status has "Not now"**, which hides it for good. Allowing background
+  running stays available in the setup guide.
+- **A key file that fails to import says so next to its slot**, not below the fold.
+- **Audio device lists name every device.** The system's internal capture and the FM tuner
+  ("Audio device (type 25)", "(type 16)") are no longer offered; other types get a name.
+- **The setup guide's summary shows the radio you ended up with**, not the first pick (it said
+  "Icom D-STAR radio" above "Kenwood NX" after the radio type was changed).
 
 ### Security
 

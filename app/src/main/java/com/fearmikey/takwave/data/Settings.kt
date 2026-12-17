@@ -256,6 +256,8 @@ data class Settings(
     val fx25: Fx25Mode = Fx25Mode.OFF,
     /** False until the first-run setup guide has been finished or skipped. */
     val onboardingDone: Boolean = false,
+    /** The operator closed the battery optimization card on the Status screen with "Not now". */
+    val batteryPromptDismissed: Boolean = false,
     /** Radio guide choices. Advice only: nothing in the gateway reads them. */
     val radioService: RadioService = RadioService.AMATEUR,
     val radioBand: Band = Band.VHF,
@@ -513,6 +515,7 @@ class SettingsStore(context: Context) {
             repeatBudget = p[REPEAT_BUDGET] ?: d.repeatBudget,
             fx25 = enumOf(p[FX25], d.fx25),
             onboardingDone = p[ONBOARDING_DONE] ?: d.onboardingDone,
+            batteryPromptDismissed = p[BATTERY_PROMPT_DISMISSED] ?: d.batteryPromptDismissed,
             radioService = enumOf(p[RADIO_SERVICE], d.radioService),
             radioBand = enumOf(p[RADIO_BAND], d.radioBand),
             channelWidth = enumOf(p[CHANNEL_WIDTH], d.channelWidth),
@@ -600,6 +603,7 @@ class SettingsStore(context: Context) {
         p[REPEAT_BUDGET] = s.repeatBudget
         p[FX25] = s.fx25.name
         p[ONBOARDING_DONE] = s.onboardingDone
+        p[BATTERY_PROMPT_DISMISSED] = s.batteryPromptDismissed
         p[RADIO_SERVICE] = s.radioService.name
         p[RADIO_BAND] = s.radioBand.name
         p[CHANNEL_WIDTH] = s.channelWidth.name
@@ -682,6 +686,7 @@ class SettingsStore(context: Context) {
         val BT_KEY_COMMAND = stringPreferencesKey("bt_key_command")
         val BT_UNKEY_COMMAND = stringPreferencesKey("bt_unkey_command")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val BATTERY_PROMPT_DISMISSED = booleanPreferencesKey("battery_prompt_dismissed")
         val RESEND_OWN = booleanPreferencesKey("resend_own")
         val RELAY = booleanPreferencesKey("relay")
         val REPEAT_HOLD = intPreferencesKey("repeat_hold_min")

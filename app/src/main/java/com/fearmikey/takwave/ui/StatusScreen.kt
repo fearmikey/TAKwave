@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +59,7 @@ import com.fearmikey.takwave.core.stats.ChannelEvent
 import com.fearmikey.takwave.core.stats.ChannelHealth
 import com.fearmikey.takwave.core.io.RfState
 import com.fearmikey.takwave.core.sched.Geo
+import com.fearmikey.takwave.core.settings.StationText
 import com.fearmikey.takwave.data.ModemBackend
 import com.fearmikey.takwave.data.SerialLinkKind
 import com.fearmikey.takwave.data.PttMethod
@@ -65,6 +69,9 @@ import com.fearmikey.takwave.net.Sharing
 import com.fearmikey.takwave.service.TakwaveService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.Inet4Address
+import java.net.NetworkInterface
 
 internal fun granted(context: Context, permission: String) =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
@@ -153,6 +160,9 @@ fun StatusScreen(container: AppContainer, settings: Settings, status: RadioStatu
         message?.let { WarningCard(it) }
         if (settings.address == null) {
             WarningCard("Set your callsign in Settings. TAKwave will not transmit without a valid callsign.")
+        } else if (StationText.isPlaceholder(settings.callsign)) {
+            // A warning only: a placeholder is fine for an acoustic test on the desk.
+            WarningCard("${settings.callsign} is a placeholder, not a real callsign. Set your own in Settings > Station & TAK before transmitting on the air.")
         }
         for (w in status.warnings) WarningCard(w)
 
@@ -196,7 +206,7 @@ fun StatusScreen(container: AppContainer, settings: Settings, status: RadioStatu
 
         Section("ATAK connection") {
             Text(
-                "Server ${if (settings.allowLan) "0.0.0.0" else "127.0.0.1"}:${settings.takPort} (TCP, plain CoT XML)",
+                StationText.serverText(settings.allowLan, if (settings.allowLan) rememberLanAddresses() else emptyList(), settings.takPort),
                 style = MaterialTheme.typography.bodyMedium,
             )
             Spacer(Modifier.height(8.dp))
@@ -216,7 +226,9 @@ fun StatusScreen(container: AppContainer, settings: Settings, status: RadioStatu
             )
         }
 
-        BatteryCard()
+        if (!settings.batteryPromptDismissed) {
+            BatteryCard(onNotNow = { container.settingsStore.launchUpdate { it.copy(batteryPromptDismissed = true) } })
+        }
 
         val health = status.health
         if (status.running && health != null) ChannelHealthSection(health, selfKeyed = status.linkUp != null)
@@ -402,10 +414,40 @@ private fun formatAge(ms: Long): String {
     }
 }
 
-/** Asks for a battery optimization exemption so Doze does not suspend the gateway. */
+/**
+ * This phone's IPv4 addresses on its networks (Wi-Fi, hotspot, USB tethering), re-read whenever
+ * the app comes back to the front. Loopback and link-local addresses are left out.
+ */
+@Composable
+private fun rememberLanAddresses(): List<String> {
+    var tick by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
+    val addresses by produceState(emptyList<String>(), tick) {
+        value = withContext(Dispatchers.IO) {
+            try {
+                NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+                    .filter { it.isUp && !it.isLoopback }
+                    .flatMap { it.inetAddresses.toList() }
+                    .filterIsInstance<Inet4Address>()
+                    .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }
+                    .mapNotNull { it.hostAddress }
+                    .distinct()
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+    }
+    return addresses
+}
+
+/**
+ * Asks for a battery optimization exemption so Doze does not suspend the gateway. "Not now"
+ * hides it for good ([Settings.batteryPromptDismissed]); the setup guide's permissions page
+ * still offers the exemption.
+ */
 @SuppressLint("BatteryLife")
 @Composable
-private fun BatteryCard() {
+private fun BatteryCard(onNotNow: () -> Unit) {
     val context = LocalContext.current
     val pm = remember { context.getSystemService(PowerManager::class.java) }
     var exempt by remember { mutableStateOf(pm.isIgnoringBatteryOptimizations(context.packageName)) }
@@ -419,7 +461,16 @@ private fun BatteryCard() {
             style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = { requestBatteryExemption(context) }) { Text("Allow background running") }
+        // Wraps instead of squeezing "Not now" onto two lines next to the long button.
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { requestBatteryExemption(context) }) { Text("Allow background running", maxLines = 1) }
+            TextButton(onClick = onNotNow) { Text("Not now", maxLines = 1) }
+        }
+        Text(
+            "\"Not now\" hides this card. You can still allow it later under Settings > Run the setup guide again.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 
