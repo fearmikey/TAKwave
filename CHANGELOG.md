@@ -85,6 +85,10 @@ All notable changes to TAKwave are recorded here. The format follows
 
 ### Fixed
 
+- **Sharing a team profile file saved an empty file with a number for a name** in some file
+  managers. The link is now also attached as text, the file is named after the profile
+  (`takwave-profile-<name>.txt`), and Share my setup has **Save to…**, which saves the file
+  with its name in a folder you pick. Logs and CSV exports also attach their text when small.
 - **A broken audio input no longer stops receiving for good without a word.** When the
   microphone or USB sound card failed (unplugged, taken by another app), the soft modem
   stopped listening silently until the gateway was restarted. Now the log and a warning on the

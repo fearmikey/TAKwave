@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.widget.Toast
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -203,8 +204,25 @@ private fun ProfileShareDialog(settings: Settings, onDismiss: () -> Unit) {
     val assignments = remember(assignText, settings.slotCount) {
         runCatching { TeamProfile.parseAssignments(assignText, settings.slotCount) }
     }
-    val link = remember(name, assignments, settings) {
-        assignments.getOrNull()?.let { settings.toTeamProfile(name, it).toUri() }
+    val profile = remember(name, assignments, settings) {
+        assignments.getOrNull()?.let { settings.toTeamProfile(name, it) }
+    }
+    val link = profile?.toUri()
+    val fileName = profile?.fileName() ?: "takwave-profile.txt"
+    // Save to: Android's own file picker, so the file keeps its name wherever it is saved.
+    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        val l = link
+        if (uri != null && l != null) {
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openOutputStream(uri, "wt")?.use { it.write((l + "\n").toByteArray()) }
+                            ?: error("the folder could not be opened")
+                    }.fold({ "Saved the team profile." }, { "Could not save: ${it.message}" })
+                }
+                Toast.makeText(context, result, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     AlertDialog(
@@ -241,8 +259,12 @@ private fun ProfileShareDialog(settings: Settings, onDismiss: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 4.dp),
                     )
-                    if (canShareNfc) {
-                        OutlinedButton(onClick = { nfc = true }, modifier = Modifier.padding(top = 6.dp)) { Text("Share by NFC") }
+                    Row {
+                        OutlinedButton(onClick = { saver.launch(fileName) }, modifier = Modifier.padding(top = 6.dp)) { Text("Save to…") }
+                        if (canShareNfc) {
+                            Spacer(Modifier.width(8.dp))
+                            OutlinedButton(onClick = { nfc = true }, modifier = Modifier.padding(top = 6.dp)) { Text("Share by NFC") }
+                        }
                     }
                 }
                 if (settings.encryption != EncryptionMode.OFF) {
@@ -259,7 +281,7 @@ private fun ProfileShareDialog(settings: Settings, onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(enabled = link != null, onClick = {
                 val l = link ?: return@TextButton
-                scope.launch(Dispatchers.IO) { Sharing.shareProfile(context.applicationContext, l) }
+                scope.launch(Dispatchers.IO) { Sharing.shareProfile(context.applicationContext, l, fileName) }
             }) { Text("Share file") }
         },
         dismissButton = {

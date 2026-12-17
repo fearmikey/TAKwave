@@ -50,6 +50,16 @@ data class TeamProfile(
         return slotAssignments[s] ?: slotAssignments[s.substringBefore('-')]
     }
 
+    /**
+     * The name a profile file gets when shared or saved: `takwave-profile.txt`, or with the team
+     * name, `takwave-profile-Alpha-Team.txt`. Only letters, digits, `-` and `_` are kept from the
+     * name, so the result is a valid file name on every file system.
+     */
+    fun fileName(): String {
+        val safe = name.trim().replace(Regex("\\s+"), "-").replace(Regex("[^A-Za-z0-9_-]"), "").replace(Regex("-+"), "-").trim('-').take(40)
+        return if (safe.isEmpty()) "takwave-profile.txt" else "takwave-profile-$safe.txt"
+    }
+
     /** The profile as a `takwave://profile?...` link; also the content of a profile file. */
     fun toUri(): String {
         val p = ArrayList<Pair<String, String>>()

@@ -105,4 +105,14 @@ class TeamProfileTest {
         assertEquals(TeamProfile.MAX_NAME, p.name.length)
         assertTrue(p.name.startsWith("TeamRed"))
     }
+
+    @Test
+    fun fileNameCarriesASafeVersionOfTheTeamName() {
+        assertEquals("takwave-profile.txt", TeamProfile().fileName())
+        assertEquals("takwave-profile.txt", TeamProfile(name = "  ").fileName())
+        assertEquals("takwave-profile-Alpha-Team.txt", TeamProfile(name = "Alpha Team").fileName())
+        assertEquals("takwave-profile-Red-1.txt", TeamProfile(name = "Red / 1:").fileName())
+        assertEquals("takwave-profile-SAR_2.txt", TeamProfile(name = "SAR_2 é").fileName())
+        assertEquals(40, TeamProfile(name = "x".repeat(100)).fileName().removePrefix("takwave-profile-").removeSuffix(".txt").length)
+    }
 }
