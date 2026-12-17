@@ -33,6 +33,10 @@ jobs:
       - name: Unit tests, debug build, lint
         run: ./gradlew --no-daemon :core:test assembleDebug lintDebug
 
+      # The debug APK once shipped without the kXML parser and crashed on the first CoT event.
+      - name: Check the APK carries its runtime-only classes
+        run: scripts/check-apk-classes.sh app/build/outputs/apk/debug/app-debug.apk
+
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v4
