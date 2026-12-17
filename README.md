@@ -60,6 +60,8 @@ That is why it needs no signing, survives ATAK updates, and works with other TAK
   (compatible with Dire Wolf) and can send them, so weak packets get repaired instead of lost.
 - **Shows how the channel is doing:** channel busy, your own air time, repaired and lost packets,
   and how many of each station's position reports arrive.
+- **After-action export:** the stations heard in a session and their tracks as GPX or KML
+  (ATAK, Google Earth), and the packet log as CSV, made on the phone and shared or saved.
 - **Team profiles:** share the settings everyone must agree on as a QR code, file or text.
   Keys are never included, and nothing is applied without confirmation.
 - **Radio guide:** suggested band (2 m or 70 cm amateur, VHF or UHF business band), channel
@@ -313,7 +315,7 @@ Details are in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 | Stations still collide with time slots on | Same slot length and count everywhere? Two stations on the same slot number? Phone clocks wrong (try the GNSS time source)? |
 
 The **Log** tab records every packet with a decoded summary and hex dump. Use **Export** to
-attach it to a bug report.
+attach it to a bug report (as text or CSV), or to save the session's tracks as GPX or KML.
 
 ## Building
 

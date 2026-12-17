@@ -747,3 +747,32 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     the exemption stays reachable from the setup guide's permissions page. A placeholder
     callsign (N0CALL) is warned about on Status, in Settings and in the guide but not refused:
     acoustic desk tests use it, and the transmit rules already require a valid callsign.
+
+## After-action export
+
+179. **The export records its own bounded session history instead of reading the gateway.**
+    `core/export/SessionRecorder` is fed every received frame's `RfOutcome` and the gateway's
+    own position from three one-line hooks in `RadioEngine` (start, receive, status publish),
+    and lives in `AppContainer`, so the last session can still be exported after the gateway is
+    stopped (it is reset when the gateway starts again and is not kept across a process
+    restart). The gateway's heard table keeps only the last position, and changing it would
+    touch the over-air path for an export feature. Memory is capped: 128 stations (the least
+    recently heard is dropped), 500 positions per station and for the own track (oldest
+    first, counted in the export), 200 markers and alerts, about 3 MB at worst. Only
+    positions a station reported about itself become track points (direct position reports
+    and direct alerts); a relayed copy describes another station, so it becomes a waypoint
+    marked "relayed via" the relay. The own track adds a point when the position moves about
+    a meter or every 5 minutes while still.
+180. **GPX 1.1, plain KML 2.2 and RFC 4180 CSV, written by pure formatters in `:core`.**
+    `AfterActionFormat` builds the files as strings with no Android or XML library, so the
+    escaping is unit-tested: XML text is escaped and characters XML 1.0 cannot carry are
+    replaced (callsigns and marker names come off the air); CSV quotes commas, quotes and line
+    breaks and defuses text a spreadsheet would run as a formula. Times are UTC ISO 8601 to the
+    second. KML uses a LineString per track with a TimeSpan (per-point times are in the GPX)
+    and no `gx:` extensions or icon URLs, so ATAK and Google Earth open it offline. The CSV's
+    "copy" column (relayed, relay, resend) is read from the markers the engine already writes
+    into log summaries rather than adding fields to every log call. Files go through the
+    existing `Sharing` FileProvider path (one cached file per kind) or the system "Save to"
+    picker (`CreateDocument`); the Log screen's Export now opens the same dialog, with the
+    plain text log as one of its choices. The recorder never sees settings or keys, so no
+    export can carry them.

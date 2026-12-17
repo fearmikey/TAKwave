@@ -9,6 +9,12 @@ All notable changes to TAKwave are recorded here. The format follows
 
 ### Added
 
+- **After-action export.** "Export session" under the Heard list on Status (and Export on the
+  Log screen) writes the stations heard since the gateway last started, with their position
+  tracks and times, as GPX or KML (opens in ATAK and Google Earth), and the packet log as CSV.
+  Share the file or save it to a folder; it is made on the phone, with no network use. Your
+  own track is included when your position is known, relayed store-and-forward copies are
+  marked, and keys or settings are never included. Up to 500 positions are kept per station.
 - **TX audio level and TXDELAY on the Calibrate screen.** Set the level with a slider right
   under the test tone buttons instead of going back to Settings. While the gateway runs, a
   "Restart gateway now" button appears after a change, since the gateway reads the level when

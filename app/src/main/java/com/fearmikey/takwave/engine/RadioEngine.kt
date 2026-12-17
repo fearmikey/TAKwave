@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import com.fearmikey.takwave.audio.AndroidAudioSink
 import com.fearmikey.takwave.audio.AndroidAudioSource
 import com.fearmikey.takwave.audio.AudioDevices
+import com.fearmikey.takwave.container
 import com.fearmikey.takwave.core.codec.PacketCodec
 import com.fearmikey.takwave.core.codec.PayloadCipher
 import com.fearmikey.takwave.core.codec.PliMessage
@@ -145,6 +146,8 @@ class RadioEngine(
     private var repeatInfo = ""
 
     private val stats = ChannelStats(Clock.SYSTEM)
+    /** Stations and positions heard this session, for the after-action export (outlives the engine). */
+    private val session = context.container.session
     private var lastSampleMs = 0L
     private var lastFecRecovered = 0L
     private var lastQueueDropped = 0
@@ -157,6 +160,7 @@ class RadioEngine(
     /** Brings everything up on a worker thread (opening audio and USB can block). */
     fun start() {
         running = true
+        session.reset(System.currentTimeMillis(), settings.address?.toString())
         status.value = RadioStatus(running = true, txTimeoutS = settings.txTimeoutS)
         Thread({ startBlocking() }, "takwave-start").start()
     }
@@ -689,6 +693,7 @@ class RadioEngine(
     private fun onRfFrame(frame: ByteArray) {
         val gw = gateway ?: return
         val outcome = gw.onRfFrame(frame)
+        session.onRfOutcome(outcome, System.currentTimeMillis())
         val hex = PacketCodec.toHex(frame)
         if (outcome.xml != null && outcome.message != null) {
             val lock = when {
@@ -844,6 +849,7 @@ class RadioEngine(
         if (settings.slotted && settings.timeSource == TimeSource.GNSS && softModem != null) updateGnssOffset()
         val tr = transport
         val gw = gateway
+        gw?.localPosition?.let { session.onOwnPosition(it.first, it.second, System.currentTimeMillis()) }
         status.value = RadioStatus(
             running = running,
             clients = server?.clientCount ?: 0,
