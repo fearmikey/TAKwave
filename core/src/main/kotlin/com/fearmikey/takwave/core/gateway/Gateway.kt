@@ -9,6 +9,8 @@ import com.fearmikey.takwave.core.codec.EmergencyMessage
 import com.fearmikey.takwave.core.codec.MarkerMessage
 import com.fearmikey.takwave.core.codec.PacketCodec
 import com.fearmikey.takwave.core.codec.PliMessage
+import com.fearmikey.takwave.core.codec.ReceiptKind
+import com.fearmikey.takwave.core.codec.ReceiptMessage
 import com.fearmikey.takwave.core.codec.TakMessage
 import com.fearmikey.takwave.core.cot.Classified
 import com.fearmikey.takwave.core.cot.CotBuilder
@@ -20,6 +22,8 @@ import com.fearmikey.takwave.core.sched.EmergencyConfig
 import com.fearmikey.takwave.core.sched.LoopGuard
 import com.fearmikey.takwave.core.sched.PliConfig
 import com.fearmikey.takwave.core.sched.PliScheduler
+import com.fearmikey.takwave.core.sched.ReceiptConfig
+import com.fearmikey.takwave.core.sched.ReceiptScheduler
 import com.fearmikey.takwave.core.sched.RepeatConfig
 import com.fearmikey.takwave.core.sched.RepeatStore
 import com.fearmikey.takwave.core.sched.SeenCache
@@ -38,6 +42,13 @@ fun TakMessage.summary(): String = when (this) {
     is EmergencyMessage ->
         if (active) "EMERGENCY ${kind.label} $text %.5f,%.5f".format(java.util.Locale.ROOT, lat, lon)
         else "EMERGENCY canceled $text"
+    is ReceiptMessage -> {
+        val what = if (kind == ReceiptKind.ALERT_HEARD) "alert heard" else "chat delivered"
+        val n = if (ids.size == 1) "1 id" else "${ids.size} ids"
+        val who = callsign?.let { " by $it" } ?: ""
+        val at = if (hasPosition) " at %.5f,%.5f".format(java.util.Locale.ROOT, latE7!! / 1e7, lonE7!! / 1e7) else ""
+        "RECEIPT $what ($n)$who$at"
+    }
 }
 
 /** What happened to one CoT event received from a TAK client. */
@@ -109,6 +120,8 @@ data class RfOutcome(
     val kind: RxKind = if (xml != null) RxKind.DELIVERED else RxKind.INVALID,
     /** True when [source] was read from inside the ciphertext (a hidden-source packet). */
     val hiddenSource: Boolean = false,
+    /** What a receipt told this station, for the log and the TAK clients (only for receipts). */
+    val notices: List<ReceiptNotice> = emptyList(),
 )
 
 /** A station heard on the air, keyed by its AX.25 source address. */
@@ -169,6 +182,8 @@ class Gateway(
      * inside the encrypted payload (PROTOCOL.md 6). Needs an encrypting [codec].
      */
     private val hideSource: Boolean = false,
+    /** Which receipts this station sends (PROTOCOL.md 4.6). Receipts heard are always read. */
+    receiptConfig: ReceiptConfig = ReceiptConfig.OFF,
 ) {
     init {
         require(!hideSource || codec.encrypts) { "hiding the callsign needs encryption" }
@@ -190,6 +205,12 @@ class Gateway(
     private val lastSeq = HashMap<String, Int>()
     private val rfAlerts = LinkedHashMap<String, HeardAlert>()
     private val catchUp = CatchUp()
+    private val receipts = ReceiptScheduler(receiptConfig, random)
+    private val ledger = ReceiptLedger()
+    /** TAK uids of the local clients (their own position reports, chat and alerts), so receipts never answer our own traffic. */
+    private val localUids = LinkedHashSet<String>()
+    /** The local TAK client's callsign, carried in alert receipts. */
+    private var localCallsign: String? = null
 
     /** Chat messages and markers currently held for a possible repeat. */
     val heldCount: Int
@@ -225,8 +246,18 @@ class Gateway(
     private fun offer(message: TakMessage, now: Long): ClientOutcome {
         if (message is PliMessage) localPosition = message.lat to message.lon
         if (loopGuard.isFromRf(message, now)) return ClientOutcome(relay = true, note = "originated from RF, not retransmitted")
+        when (message) {
+            is PliMessage -> {
+                rememberLocal(message.uid)
+                if (message.callsign.isNotEmpty()) localCallsign = message.callsign
+            }
+            is ChatMessage -> rememberLocal(message.senderUid)
+            is EmergencyMessage -> rememberLocal(message.senderUid)
+            else -> {}
+        }
         if (source == null) return ClientOutcome(relay = true, note = "no callsign configured, not transmitting", rejected = true)
         if (message is EmergencyMessage) {
+            if (!message.active) ledger.onOwnAlertCanceled(message.uid)
             beacon.update(message, now)
             // Remember our own alert, so a relayed copy of it is not delivered back to the clients.
             seen.accept(message, originMs = now, nowMs = now)
@@ -240,6 +271,13 @@ class Gateway(
         // Remember our own traffic, so a relayed copy of it is not delivered back to the clients.
         if (ok) seen.accept(message, originMs = now, nowMs = now)
         return ClientOutcome(relay = true, acceptedForRf = ok, note = if (ok) null else "transmit queue full", rejected = !ok)
+    }
+
+    private fun rememberLocal(uid: String) {
+        if (uid.isEmpty()) return
+        localUids.remove(uid)
+        localUids.add(uid)
+        if (localUids.size > MAX_LOCAL_UIDS) localUids.remove(localUids.first())
     }
 
     /** Queues a message directly, bypassing classification (used for the calibration test PLI). */
@@ -259,6 +297,8 @@ class Gateway(
         val now = clock.nowMs()
         for (alert in beacon.due(now)) queue.offer(alert, now)
         for (pli in scheduler.due(now)) queue.offer(pli, now)
+        val pos = localPosition
+        for (r in receipts.due(now, localCallsign, pos?.let { e7(it.first) }, pos?.let { e7(it.second) })) queue.offer(r, now)
         val entry = queue.poll(now)
         if (entry != null) {
             // Position reports carry a counter so receivers can tell how many they missed.
@@ -282,6 +322,8 @@ class Gateway(
         val repeat = item.repeat
         if (repeat != null) repeats.onRepeatSent(repeat, present(now), now)
         else repeats.onOwnSent(item.message, present(now), now)
+        val m = item.message
+        if (repeat == null && m is ChatMessage) ledger.onOwnChatSent(m, now)
     }
 
     /**
@@ -332,7 +374,7 @@ class Gateway(
             return RfOutcome(null, source = headerSrc, note = "not a TAKwave frame (to ${frame.destination})", kind = RxKind.OTHER)
         }
         if (frame.source == source) return RfOutcome(null, source = headerSrc, note = "own transmission heard", kind = RxKind.REPEAT)
-        if (isDuplicate(frame.info, now)) return RfOutcome(null, source = headerSrc, note = "duplicate", kind = RxKind.REPEAT)
+        if (isDuplicate(headerSrc, frame.info, now)) return RfOutcome(null, source = headerSrc, note = "duplicate", kind = RxKind.REPEAT)
         val decoded = codec.decode(frame.info)
         if (decoded is DecodeResult.Error) return RfOutcome(null, source = headerSrc, note = decoded.reason)
         val ok = decoded as DecodeResult.Ok
@@ -348,6 +390,7 @@ class Gateway(
         val src = hidden?.toString() ?: headerSrc
         val isHidden = hidden != null
         val message = ok.message
+        if (message is ReceiptMessage) return onReceipt(message, src, ok, isHidden, now)
         // A relayed frame carries the relay's callsign, but its content describes someone else.
         val relayed = ok.hops > 0
         // When the author first sent it, on our clock. No clock agreement between stations is needed.
@@ -395,14 +438,28 @@ class Gateway(
                 }
                 takCallsign = takCallsign ?: message.text.ifEmpty { null }
             }
+            is ReceiptMessage -> {}
         }
         if (heard.size >= MAX_TRACKED && previous == null) heard.remove(heard.keys.first())
         heard[src] = HeardStation(src, takCallsign, now, (previous?.packets ?: 0) + 1, lat, lon, pliReceived, pliMissed)
 
+        // A receipt goes out with this station's protection; answering traffic that came with another
+        // one would send something its author cannot read (or clear text from an encrypting station).
+        val sameProtection = ok.encrypted == codec.encrypts
         if (message is EmergencyMessage && seenResult != SeenResult.OUTDATED) {
             if (message.active) rfAlerts[message.uid] = HeardAlert(message, src, relayed, now, originMs)
             else rfAlerts.remove(message.uid)
             if (rfAlerts.size > MAX_TRACKED) rfAlerts.remove(rfAlerts.keys.first())
+            // Tell the author it was heard: once per raising, never for our own alert coming back.
+            if (sameProtection && message.senderUid !in localUids && beacon.active().none { it.uid == message.uid }) {
+                receipts.onAlertHeard(message, now)
+            }
+        }
+        if (message is ChatMessage && sameProtection && message.senderUid !in localUids) {
+            val forUs = message.roomId == ChatMessage.ALL_CHAT_ROOMS || message.roomId in localUids
+            // A copy its author sent again itself means the author missed our first receipt.
+            val authorResend = seenResult == SeenResult.REPEAT && !relayed && ok.ageS > 0
+            if (forUs && (seenResult == SeenResult.NEW || authorResend)) receipts.onChatHeard(message.messageId, authorResend, now)
         }
 
         // Store and forward: hearing a message tells us it does not need repeating right now.
@@ -437,9 +494,36 @@ class Gateway(
         return RfOutcome(xml, message, src, ok.encrypted, relayed = relayed, ageS = ok.ageS, hiddenSource = isHidden)
     }
 
-    private fun isDuplicate(info: ByteArray, now: Long): Boolean {
+    /**
+     * A receipt heard from station [src]: tells this station who heard its alerts and received its
+     * chat messages, and store and forward that [src] has them. Never delivered as CoT of its own,
+     * never repeated, relayed or answered.
+     */
+    private fun onReceipt(r: ReceiptMessage, src: String, ok: DecodeResult.Ok, isHidden: Boolean, now: Long): RfOutcome {
+        if (ok.hops > 0) {
+            return RfOutcome(null, r, src, ok.encrypted, "relayed receipt dropped (receipts are never relayed)", true, ok.ageS, RxKind.INVALID, isHidden)
+        }
+        val previous = heard[src]
+        val takCallsign = r.callsign?.takeIf { it.isNotEmpty() } ?: previous?.takCallsign
+        val lat = r.latE7?.takeIf { r.hasPosition }?.let { it / 1e7 } ?: previous?.lat
+        val lon = r.lonE7?.takeIf { r.hasPosition }?.let { it / 1e7 } ?: previous?.lon
+        if (heard.size >= MAX_TRACKED && previous == null) heard.remove(heard.keys.first())
+        heard[src] = HeardStation(src, takCallsign, now, (previous?.packets ?: 0) + 1, lat, lon, previous?.pliReceived ?: 0, previous?.pliMissed ?: 0)
+        val notices = ledger.onReceipt(r, src, beacon.active(), previous?.takCallsign, localPosition, now)
+        // Store and forward: a station that confirmed a message is not sent it again (PROTOCOL.md 9).
+        repeats.onReceipt(r.ids, chat = r.kind == ReceiptKind.CHAT_DELIVERED, from = src)
+        repeats.onStationHeard(src, now) { m -> (m as? ChatMessage)?.let { uidSource[it.roomId] } }
+        return if (notices.isEmpty()) {
+            RfOutcome(null, r, src, ok.encrypted, "receipt with nothing new for this station", kind = RxKind.REPEAT, hiddenSource = isHidden)
+        } else {
+            RfOutcome(null, r, src, ok.encrypted, kind = RxKind.DELIVERED, hiddenSource = isHidden, notices = notices)
+        }
+    }
+
+    /** A copy of a frame from the same station (multipath, digipeater) within the window. Different stations may send identical receipts. */
+    private fun isDuplicate(src: String, info: ByteArray, now: Long): Boolean {
         while (recentRx.isNotEmpty() && now - recentRx.first().second > DUPLICATE_WINDOW_MS) recentRx.removeFirst()
-        val hash = info.contentHashCode()
+        val hash = 31 * src.hashCode() + info.contentHashCode()
         if (recentRx.any { it.first == hash }) return true
         recentRx.addLast(hash to now)
         return false
@@ -466,6 +550,18 @@ class Gateway(
     /** Alerts raised by a local TAK client that this station is sending. */
     @Synchronized
     fun ownAlerts(): List<EmergencyMessage> = beacon.active()
+
+    /** Stations that confirmed hearing each of this station's active alerts, by alert uid. */
+    @Synchronized
+    fun alertHeardBy(): Map<String, List<AlertHeardBy>> = ledger.alertHeardBy(beacon.active())
+
+    /** This station's chat messages of the last three hours, newest first, with the stations that confirmed them. */
+    @Synchronized
+    fun chatDeliveries(): List<ChatDelivery> = ledger.chatDeliveries(clock.nowMs())
+
+    /** Receipts waiting to be sent. */
+    val receiptsPending: Int
+        @Synchronized get() = receipts.pending
 
     // ---- Persistence ----
 
@@ -528,6 +624,9 @@ class Gateway(
         /** Why an event a client sent could not be read at all. */
         const val MALFORMED_NOTE = "unreadable CoT event dropped (bad XML, no uid or type, or position missing or out of range)"
         private const val MAX_TRACKED = 256
+        private const val MAX_LOCAL_UIDS = 32
+
+        private fun e7(deg: Double): Int = Math.round(deg * 1e7).toInt()
         /** A fresh message is dropped after this many failed sends (or two minutes, whichever comes first). */
         const val MAX_SEND_ATTEMPTS = 5
         /** A held message whose repeat could not be sent is tried again after this long. */

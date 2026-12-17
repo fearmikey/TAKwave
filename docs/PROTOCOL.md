@@ -79,7 +79,7 @@ Byte 1:
 |------|---------|
 | 7    | `ENC`: the packet is encrypted (section 6) |
 | 6-4  | cipher suite (section 6) when `ENC` is set; otherwise sent as 0 and ignored on receive |
-| 3-0  | message type: 1 = PLI, 2 = Chat, 3 = Marker, 4 = Emergency. In an encrypted packet these bits are 0 and the real type is inside the ciphertext. |
+| 3-0  | message type: 1 = PLI, 2 = Chat, 3 = Marker, 4 = Emergency, 5 = Receipt. In an encrypted packet these bits are 0 and the real type is inside the ciphertext. |
 
 ## 3. Field encodings
 
@@ -252,6 +252,66 @@ The author sends an active alert at once and then every 30 s, with the latest po
 the TAK client cancels it, and stops if the client has not reported it for 30 minutes. A cancel
 is sent at once and twice more, 30 s apart. These are first transmissions (no age).
 
+### 4.6 Receipt (type 5)
+
+A station tells the author of an emergency alert that it heard it, or the author of a chat
+message that it arrived. Receipts name what they confirm by a **short id**: the first four bytes
+(big-endian) of the SHA-256 of the alert uid or chat message id in UTF-8. For example the short id
+of `ANDROID-589520ccfcd20f01-9-1-1` is `5474ed93`.
+
+| Offset | Size | Field |
+|--------|------|-------|
+| 0      | 1    | Kind and flags, below |
+| 1      | 1    | Count *n* of short ids, 1 to 16 |
+| 2      | 4*n* | Short ids, uint32 each |
+| 2+4*n* | 8    | Latitude, longitude (int32 each, as in section 3); only if bit 4 |
+| ...    | 1+*k*| Callsign: String, cap 20, the receiving station's TAK callsign; only if bit 5 |
+
+Byte 0:
+
+| Bits | Meaning |
+|------|---------|
+| 7-6  | reserved, sent as 0 |
+| 5    | `CALL`: the callsign follows |
+| 4    | `POS`: the position follows |
+| 3-0  | kind: 1 = alert heard (the ids are alert uids), 2 = chat delivered (the ids are chat message ids). Other values are reserved; a receiver drops the packet. |
+
+A receiver drops a receipt with a count of 0 or more than 16, an unknown kind, or a position out
+of range. Sizes (clear, including the 2 header bytes): an alert receipt for one alert with
+position and a 5-character callsign is 22 bytes; a chat receipt is 4 + 4*n* bytes (8 for one
+message, 68 for 16). Encryption adds 29 bytes (type byte, nonce, tag) in the shared-key suites.
+At 1200 baud with the default 300 ms TXDELAY and 30 ms TXTAIL, an AX.25 frame adds 18 bytes
+(addresses, control, PID, FCS) to the payload, so an alert receipt is a 40-byte frame of about
+0.6 s on the air, a chat receipt for one message about 0.5 s and for 16 messages about 0.9 s.
+For comparison, an alert is about 0.7 s and a chat message 1 to 2 s.
+
+**Sending.** A station answers only traffic it heard on the air, sent with the same protection
+(clear, or encrypted) it uses itself, and never its own traffic or a receipt:
+
+* *Alert heard:* one receipt per active alert (by uid) that it hears, directly or relayed, after
+  a random delay of 1 to 6 s so that the stations that heard one alert do not transmit at once.
+  It answers that uid again only after hearing the alert canceled and raised again, or after not
+  hearing it for 10 minutes. Alerts heard close together share one receipt. It carries the
+  station's TAK callsign and position when known. The author keeps repeating its alert as in 4.5.
+* *Chat delivered* (optional, off by default): for chat in All Chat Rooms or addressed to one of
+  the station's own TAK clients, once per message id, plus once more when the author itself sends
+  the message again (hop count 0 with an age: the author missed the first receipt). Receipts are
+  collected for 8 to 12 s after the first one is due and sent together, at most 16 ids per
+  frame, at most one frame per 15 s and 12 per 10 minutes; ids waiting longer than 5 minutes are
+  dropped.
+
+A receipt is sent with no extension (4.4): it is never repeated or relayed. A receipt that
+carries a hop count of 1 or more is dropped.
+
+**Receiving.** A station matches the short ids against its own active alerts (alert heard) and
+the chat messages it sent in the last 3 hours (chat delivered). Ids that match nothing are
+ignored; receipts are for whoever wrote the message, and every other station drops them. A short
+id can collide with another station's id (about one chance in 4 billion per id) or with another of
+the author's own; the only effect is that a message is shown as confirmed, or not repeated, for
+that one station. The AX.25 source of the receipt, or the inner address of a hidden-source packet,
+names the station that confirmed. Any station holding the message for store and forward (its
+author or a relay) treats that station as having it (section 9).
+
 ## 5. Receive rules
 
 * Verify the FCS, that the frame is a UI frame with PID `0xF0`, and that the destination is `TAKWV`.
@@ -288,7 +348,7 @@ When enabled, the payload is:
 | 1      | 1    | `0x80 | (suite << 4)`: ENC set, cipher suite in bits 6-4, type bits 0. In the clear. |
 | 2      | n    | suite-specific sealed data (below) |
 
-In every suite the plaintext is one type byte (1 to 4) followed by the message body, and
+In every suite the plaintext is one type byte (1 to 5) followed by the message body, and
 the additional authenticated data (AAD) is payload bytes 0 and 1. All AEAD tags are 128 bits.
 
 | Suite | Name | Sealed data | Overhead |
@@ -400,9 +460,9 @@ or GNSS time.
    packets.
 4. Old receivers treat unknown team and role codes as unknown, but drop packets with unknown CoT
    type codes, identifier kinds, room codes, or message types. Senders should prefer the literal
-   forms when talking to a mixed fleet. Message type 4 (Emergency) and extension bit 5 (report
-   counter) were added this way, without a version change: a receiver that predates them drops
-   emergency packets and ignores the counter.
+   forms when talking to a mixed fleet. Message types 4 (Emergency) and 5 (Receipt) and
+   extension bit 5 (report counter) were added this way, without a version change: a receiver
+   that predates them drops emergency packets and receipts and ignores the counter.
 5. Anything that changes the meaning or position of an existing field requires a new version.
    Version 1 is such a change: the station address sits in front of the body.
 6. Reserved bits are sent as 0 and ignored on receive.
@@ -410,9 +470,9 @@ or GNSS time.
 ## 9. Store and forward
 
 Store and forward is a station-local behavior; the only thing it puts on the air is the relay
-byte (section 4.4).
+byte (section 4.4). It reads receipts (4.6) but never sends them.
 
-* **Only chat, markers and emergency alerts.** Position reports are never held, re-sent or relayed.
+* **Only chat, markers and emergency alerts.** Position reports and receipts are never held, re-sent or relayed.
   An author's own alert is not re-sent by store and forward: it is already repeated on a timer
   while active (4.5). Relays pass alerts and cancels on under the rules below; alerts go before
   chat, and chat before markers.
@@ -430,7 +490,9 @@ byte (section 4.4).
   only encrypted traffic (sealed again with its own key), a clear station only clear traffic.
   A hidden-source packet is relayed only by a station that hides its own callsign too.
 * **Suppression.** Hearing any station transmit the same message cancels a pending repeat (for an
-  alert, the author's 30-second repeats keep relays quiet). A newer version of a marker or alert
+  alert, the author's 30-second repeats keep relays quiet). A station that confirmed a message
+  with a receipt (4.6) counts as having it: hearing it later triggers no repeat, and a pending
+  repeat that was due only because that station was heard is called off. A newer version of a marker or alert
   (later original time; a cancel is a newer version of its alert) discards the held one; an older
   one is ignored.
 * **Restarts.** A station may keep held messages across a restart (TAKwave does). It must drop

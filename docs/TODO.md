@@ -12,6 +12,11 @@ has been run end to end.
 - [ ] Acoustic test between two phones each running ATAK (the release acceptance test).
 - [ ] ATAK-CIV importing the exported data package and connecting. The package format follows
       the documented `cot_streams` convention but has not been imported into a real ATAK.
+- [ ] Receipts in a real ATAK (DECISIONS 172, 175): that the "TAKwave" GeoChat line for a heard
+      alert shows in All Chat Rooms with a notification, and whether the `b-t-f-d` delivered
+      receipt marks an All Chat Rooms message (not only a direct message) as delivered, also
+      when ATAK shows it as pending. Also how many alert receipts collide on a real channel
+      when several stations hear one alert.
 - [ ] GeoChat and marker rendering in ATAK for rebuilt events (golden tests check structure
       against ATAK-style samples written from the documented schema, not live captures).
 - [ ] Digirig serial PTT (RTS) and USB audio device routing on a real phone.
@@ -161,12 +166,11 @@ has been run end to end.
       the callsign; stations do not negotiate or detect slot clashes.
 - [ ] **Live settings changes.** Settings are read when the gateway starts; use "Restart
       gateway now".
-- [ ] **Delivery confirmation** for chat. Store and forward re-sends a message when a station
-      that missed it is heard, but nothing confirms that it arrived.
+- [x] **Delivery confirmation** for chat: opt-in chat receipts (PROTOCOL.md 4.6, DECISIONS 174).
 - [ ] **Multi-hop relaying and AX.25 digipeating.** A relay passes a message on once; relayed
       packets are never relayed again, and digipeater paths are never used.
-- [ ] **Alert acknowledgment.** Nothing on the air confirms that an alert reached anyone; the
-      author keeps repeating it until it is canceled.
+- [x] **Alert acknowledgment**: alert receipts, on by default (PROTOCOL.md 4.6, DECISIONS 172).
+      The author still repeats its alert until it is canceled.
 - [ ] **Scanning profile QR codes inside TAKwave.** Left to the camera app or a QR reader.
 - [ ] **Shapes, routes, files, custom icon sets.** Only points are carried. Markers that use
       a custom icon set arrive with the default icon for their type.
