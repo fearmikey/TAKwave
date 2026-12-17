@@ -60,6 +60,12 @@ interface FrameTransport {
     /** How long the most recent successful [send] kept the transmitter keyed (an estimate for an external TNC). */
     val lastAirtimeMs: Long get() = 0L
 
+    /**
+     * False while the link to an external TNC or radio is down, so [send] would fail. The engine
+     * leaves traffic queued until it is back. True for transports without such a link.
+     */
+    val linkUp: Boolean get() = true
+
     /** Stops everything and releases the transmitter. */
     fun close()
 }

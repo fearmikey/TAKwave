@@ -63,7 +63,18 @@ enum class TxKind {
 }
 
 /** A frame ready for the transport. */
-class TxItem(val frame: ByteArray, val message: TakMessage, val enqueuedAtMs: Long, val kind: TxKind = TxKind.NEW)
+class TxItem(
+    val frame: ByteArray,
+    val message: TakMessage,
+    val enqueuedAtMs: Long,
+    val kind: TxKind = TxKind.NEW,
+    /** Earlier sends of this message that failed. */
+    val attempts: Int = 0,
+    /** The position report counter the frame carries, so a failed send can hand it back. */
+    internal val seq: Int? = null,
+    /** The held message this frame repeats, for [TxKind.RESEND] and [TxKind.RELAY]. */
+    internal val repeat: RepeatStore.Repeat? = null,
+)
 
 /** How a received frame was handled, for the channel statistics. */
 enum class RxKind {
@@ -230,29 +241,69 @@ class Gateway(
     @Synchronized
     fun enqueue(message: TakMessage): Boolean = source != null && queue.offer(message, clock.nowMs())
 
-    /** Returns the next frame to transmit, or null when there is nothing to send right now. */
+    /**
+     * Returns the next frame to transmit, or null when there is nothing to send right now.
+     *
+     * The frame is taken off the queue but not yet counted as sent: the caller reports the
+     * outcome with [onSent] or [onSendFailed], so a frame that never reached the air is not
+     * lost and no station is assumed to have heard it.
+     */
     @Synchronized
-    fun pollFrame(): TxItem? {
+    fun nextFrame(): TxItem? {
         val src = source ?: return null
         val now = clock.nowMs()
         for (alert in beacon.due(now)) queue.offer(alert, now)
         for (pli in scheduler.due(now)) queue.offer(pli, now)
         val entry = queue.poll(now)
         if (entry != null) {
-            repeats.onOwnSent(entry.message, present(now), now)
             // Position reports carry a counter so receivers can tell how many they missed.
             val seq = if (entry.message is PliMessage) pliSeq.also { pliSeq = (pliSeq + 1) and 0xFF } else null
             val frame = Ax25Frame(DESTINATION, headerSource(src), codec.encode(entry.message, seq = seq, hiddenSource = innerSource(src))).encode()
-            return TxItem(frame, entry.message, entry.enqueuedAtMs)
+            return TxItem(frame, entry.message, entry.enqueuedAtMs, attempts = entry.attempts, seq = seq)
         }
         // Repeats only use air time that fresh traffic does not need.
-        val repeat = repeats.nextDue(now, present(now)) ?: return null
+        val repeat = repeats.peekDue(now) ?: return null
         // The age lets receivers show the time the message was written, not the time this copy arrived.
         val ageS = ((now - repeat.originMs) / 1000).toInt()
         val payload = codec.encode(repeat.message, if (repeat.relayed) 1 else 0, ageS, hiddenSource = innerSource(src))
         val frame = Ax25Frame(DESTINATION, headerSource(src), payload).encode()
-        return TxItem(frame, repeat.message, now, if (repeat.relayed) TxKind.RELAY else TxKind.RESEND)
+        return TxItem(frame, repeat.message, now, if (repeat.relayed) TxKind.RELAY else TxKind.RESEND, repeat = repeat)
     }
+
+    /** [item] went on the air: the stations in range now have it, and store and forward takes it from here. */
+    @Synchronized
+    fun onSent(item: TxItem) {
+        val now = clock.nowMs()
+        val repeat = item.repeat
+        if (repeat != null) repeats.onRepeatSent(repeat, present(now), now)
+        else repeats.onOwnSent(item.message, present(now), now)
+    }
+
+    /**
+     * [item] could not be sent. A fresh message goes back on the queue with its original age, so
+     * it still expires two minutes after the client sent it, unless a newer version of it is
+     * queued by now or it has failed [MAX_SEND_ATTEMPTS] times. A repeat is tried again after
+     * [REPEAT_RETRY_MS]. Returns true when the message will be tried again.
+     */
+    @Synchronized
+    fun onSendFailed(item: TxItem): Boolean {
+        val now = clock.nowMs()
+        val repeat = item.repeat
+        if (repeat != null) return repeats.onRepeatFailed(repeat, now + REPEAT_RETRY_MS)
+        // The counter value never reached the air: hand it back unless a later report took the next one.
+        val seq = item.seq
+        if (seq != null && pliSeq == ((seq + 1) and 0xFF)) pliSeq = seq
+        val attempts = item.attempts + 1
+        if (attempts >= MAX_SEND_ATTEMPTS) return false
+        return queue.requeue(TxQueue.Entry(item.message, item.enqueuedAtMs, attempts))
+    }
+
+    /**
+     * Returns the next frame and counts it as sent: for callers whose send cannot fail. The radio
+     * engine uses [nextFrame] with [onSent] or [onSendFailed] instead.
+     */
+    @Synchronized
+    fun pollFrame(): TxItem? = nextFrame()?.also { onSent(it) }
 
     private fun headerSource(src: Ax25Address): Ax25Address = if (hideSource) HIDDEN_SOURCE else src
 
@@ -470,6 +521,10 @@ class Gateway(
         /** Identical payloads inside this window are treated as digipeated or multipath copies. */
         const val DUPLICATE_WINDOW_MS = 5_000L
         private const val MAX_TRACKED = 256
+        /** A fresh message is dropped after this many failed sends (or two minutes, whichever comes first). */
+        const val MAX_SEND_ATTEMPTS = 5
+        /** A held message whose repeat could not be sent is tried again after this long. */
+        const val REPEAT_RETRY_MS = 10_000L
         /** Larger gaps in a station's report counter are not counted as lost reports. */
         private const val MAX_SEQ_GAP = 32
         private const val ALERT_SHOW_MS = 30 * 60_000L

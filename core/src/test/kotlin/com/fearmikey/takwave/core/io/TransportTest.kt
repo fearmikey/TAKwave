@@ -204,6 +204,7 @@ class TransportTest {
             assertEquals("Test TNC: radio is switched off", statuses.poll(5, TimeUnit.SECONDS))
             assertEquals("Test TNC: connected", statuses.poll(5, TimeUnit.SECONDS))
             assertTrue(t.connected)
+            assertTrue(t.linkUp)
 
             toApp.write(Kiss.encode(frame(2)))
             toApp.flush()
@@ -226,6 +227,7 @@ class TransportTest {
         val deadline = System.currentTimeMillis() + 5_000
         while (t.connected && System.currentTimeMillis() < deadline) Thread.sleep(10)
         assertFalse(t.connected)
+        assertFalse("the engine must not take traffic off the queue now", t.linkUp)
         assertTrue(closed.get() >= 1)
         assertFalse("send after close must fail", t.send(frame(4)))
         assertTrue(t.lastError!!.contains("not connected"))

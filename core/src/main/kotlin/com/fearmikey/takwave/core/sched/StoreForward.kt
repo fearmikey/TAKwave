@@ -181,7 +181,7 @@ class RepeatStore(private val config: RepeatConfig = RepeatConfig(), private val
      * A message to transmit now. [relayed] is true when it was written by another station;
      * [originMs] is when its author first sent it, for the age field.
      */
-    class Repeat(val message: TakMessage, val relayed: Boolean, val originMs: Long)
+    class Repeat(val message: TakMessage, val relayed: Boolean, val originMs: Long, internal val key: String = "")
 
     /** [createdMs] starts the hold time; [originMs] is when the author first sent the message. */
     private class Entry(val message: TakMessage, val relayed: Boolean, val createdMs: Long, val originMs: Long) {
@@ -293,7 +293,13 @@ class RepeatStore(private val config: RepeatConfig = RepeatConfig(), private val
     }
 
     /** Returns the next held message to transmit and records the transmission, or null. Alerts go first, then chat, then markers. */
-    fun nextDue(nowMs: Long, present: Set<String>): Repeat? {
+    fun nextDue(nowMs: Long, present: Set<String>): Repeat? = peekDue(nowMs)?.also { onRepeatSent(it, present, nowMs) }
+
+    /**
+     * Returns the next held message to transmit without recording anything, or null. Report the
+     * outcome with [onRepeatSent] or [onRepeatFailed]. Alerts go first, then chat, then markers.
+     */
+    fun peekDue(nowMs: Long): Repeat? {
         entries.values.removeIf { nowMs - it.createdMs > config.holdMs }
         while (sentTimes.isNotEmpty() && nowMs - sentTimes.first() > BUDGET_WINDOW_MS) sentTimes.removeFirst()
         if (sentTimes.size >= config.budgetPer10Min) return null
@@ -302,13 +308,31 @@ class RepeatStore(private val config: RepeatConfig = RepeatConfig(), private val
             .minWithOrNull(compareBy({ repeatRank(it.value.message) }, { it.value.dueAtMs }))
             ?: return null
         val e = pick.value
+        return Repeat(e.message, e.relayed, e.originMs, pick.key)
+    }
+
+    /** [repeat] from [peekDue] went on the air; [present] are the stations in range. */
+    fun onRepeatSent(repeat: Repeat, present: Set<String>, nowMs: Long) {
+        sentTimes.addLast(nowMs)
+        // The held message may have been replaced or dropped while this copy was on its way out.
+        val e = entries[repeat.key]?.takeIf { it.message == repeat.message && it.relayed == repeat.relayed } ?: return
         e.repeats++
         e.lastSentMs = nowMs
         e.dueAtMs = null
         e.covered.addAll(present)
-        sentTimes.addLast(nowMs)
-        if (e.repeats >= config.maxRepeats) entries.remove(pick.key)
-        return Repeat(e.message, e.relayed, e.originMs)
+        if (e.repeats >= config.maxRepeats) entries.remove(repeat.key)
+    }
+
+    /**
+     * [repeat] from [peekDue] could not be sent: nothing is recorded and it is due again at
+     * [retryAtMs]. Returns false when the message is no longer held.
+     */
+    fun onRepeatFailed(repeat: Repeat, retryAtMs: Long): Boolean {
+        val e = entries[repeat.key]?.takeIf { it.message == repeat.message && it.relayed == repeat.relayed } ?: return false
+        // Something heard meanwhile (the message itself on the air) may have settled it already.
+        if (e.dueAtMs == null) return true
+        e.dueAtMs = maxOf(e.dueAtMs!!, retryAtMs)
+        return true
     }
 
     internal fun writeTo(out: DataOutput) {

@@ -132,7 +132,8 @@ class PliScheduler(private val config: PliConfig = PliConfig()) {
  * are dropped instead of sent. When full, the least important oldest entry makes room.
  */
 class TxQueue(private val maxSize: Int = 32, private val maxAgeMs: Long = 120_000) {
-    data class Entry(val message: TakMessage, val enqueuedAtMs: Long)
+    /** [attempts] counts earlier sends of this entry that failed (see [requeue]). */
+    data class Entry(val message: TakMessage, val enqueuedAtMs: Long, val attempts: Int = 0)
 
     private val entries = ArrayList<Entry>()
 
@@ -186,6 +187,30 @@ class TxQueue(private val maxSize: Int = 32, private val maxAgeMs: Long = 120_00
             if (priority(entries[i].message) > priority(entries[best].message)) best = i
         }
         return entries.removeAt(best)
+    }
+
+    /**
+     * Puts back an entry that [poll] returned but that could not be sent, keeping its original
+     * age so the age limit still counts from when it was first queued. It goes ahead of the other
+     * entries of its priority. Returns false when it was not taken back: a newer version of the
+     * same position report or marker is queued by now, or the queue is full of more important
+     * traffic.
+     */
+    @Synchronized
+    fun requeue(entry: Entry): Boolean {
+        val m = entry.message
+        if (m !is ChatMessage && entries.any { it.message::class == m::class && it.message.key == m.key }) return false
+        if (entries.size >= maxSize) {
+            val victim = entries.withIndex().minWith(compareBy({ priority(it.value.message) }, { it.value.enqueuedAtMs }))
+            if (priority(victim.value.message) >= priority(m)) {
+                dropped++
+                return false
+            }
+            entries.removeAt(victim.index)
+            dropped++
+        }
+        entries.add(0, entry)
+        return true
     }
 
     @Synchronized

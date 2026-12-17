@@ -25,6 +25,13 @@ All notable changes to TAKwave are recorded here. The format follows
 
 ### Fixed
 
+- **Messages are no longer lost when the TNC or radio link is down.** A chat, marker or alert
+  sent from ATAK while the KISS TNC (or a P25, DMR or data radio link) was disconnected was
+  logged as "TX failed" and thrown away. It now waits in the transmit queue (the Status
+  screen's "TX queue" count) and goes out when the link is back, as long as it is not older
+  than 2 minutes. A send that fails for another reason is tried again a few times, and a
+  message that never went out is no longer counted as heard by the stations in range, so store
+  and forward still sends it to them later.
 - **Restarting the gateway is reliable.** "Restart gateway now" and the radio setup dialog used
   to wait a fixed 800 ms before starting again; when closing a Bluetooth or USB link took longer,
   the new gateway could fail to open the TAK port or the radio. The new gateway now waits until

@@ -45,6 +45,8 @@ open class KissStreamTransport(
 
     val connected: Boolean get() = output != null
 
+    override val linkUp: Boolean get() = connected
+
     override val state: RfState get() = RfState.IDLE
     override val inputLevel: Float get() = 0f
 

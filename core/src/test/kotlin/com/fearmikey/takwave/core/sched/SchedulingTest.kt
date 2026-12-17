@@ -184,6 +184,43 @@ class SchedulingTest {
         assertEquals(listOf("c2", "c3", "c4", "c5"), keys)
     }
 
+    @Test
+    fun requeuedEntryKeepsItsAgeAndGoesFirstAmongEquals() {
+        val q = TxQueue()
+        q.offer(chat("c1"), 0)
+        q.offer(chat("c2"), 50_000)
+        val taken = q.poll(60_000)!!
+        assertEquals("c1", taken.message.key)
+        assertTrue(q.requeue(taken))
+        assertEquals("c1", q.poll(60_000)!!.message.key)
+        assertTrue(q.requeue(taken))
+        // Still dropped two minutes after it was first queued.
+        assertEquals("c2", q.poll(120_001)!!.message.key)
+        assertEquals(1, q.dropped)
+    }
+
+    @Test
+    fun requeueDoesNotReplaceANewerVersion() {
+        val q = TxQueue()
+        q.offer(marker("m1", "old"), 0)
+        val old = q.poll(1)!!
+        q.offer(marker("m1", "new"), 2)
+        assertFalse(q.requeue(old))
+        assertEquals(1, q.size)
+        assertEquals("new", (q.poll(3)!!.message as MarkerMessage).name)
+    }
+
+    @Test
+    fun requeueIntoAFullQueueObeysThePriorities() {
+        val q = TxQueue(maxSize = 2)
+        q.offer(pli("ANDROID-0000000000000001"), 0)
+        val p = q.poll(1)!!
+        q.offer(chat("c1"), 2)
+        q.offer(chat("c2"), 3)
+        assertFalse("a position report never pushes out chat", q.requeue(p))
+        assertEquals(2, q.size)
+    }
+
     // ---- Loop prevention ----
 
     @Test
