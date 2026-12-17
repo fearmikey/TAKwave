@@ -914,7 +914,7 @@ class RadioEngine(
      */
     private fun pushLiveSettings(before: LiveTuning): Int {
         val now = settings.liveTuning
-        val dropped = gateway?.reconfigure(now.pliConfig(), now.repeatConfig()) ?: 0
+        val dropped = gateway?.reconfigure(now.pliConfig(), now.repeatConfig(), now.receiptConfig()) ?: 0
         repeatInfo = repeatInfoText()
         softModem?.let { modem ->
             val slots = if (!now.slotsChangedFrom(before)) modem.config.slots else {

@@ -283,10 +283,11 @@ class Gateway(
      * store-and-forward settings dropped.
      */
     @Synchronized
-    fun reconfigure(pli: PliConfig, repeat: RepeatConfig): Int {
+    fun reconfigure(pli: PliConfig, repeat: RepeatConfig, receipt: ReceiptConfig? = null): Int {
         pliConfig = pli
         repeatConfig = repeat
         scheduler.config = pli
+        if (receipt != null) receipts.config = receipt
         return repeats.reconfigure(repeat, clock.nowMs())
     }
 
