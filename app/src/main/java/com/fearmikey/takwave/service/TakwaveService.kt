@@ -106,6 +106,8 @@ class TakwaveService : Service() {
             container.engine = e
             starting = false
             e.start()
+            // Settings that are safe to change while running reach the gateway at once (DECISIONS 176).
+            launch(Dispatchers.Default) { container.settingsStore.settings.collect { e.applyLiveSettings(it) } }
             while (true) {
                 val status = container.status.value
                 updateNotification(status)

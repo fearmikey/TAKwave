@@ -681,6 +681,8 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     the radio type for D-STAR/NXDN) changed in the same edit, unless that edit set them too.
     One pair is kept rather than one per radio: an operator rarely switches between digital
     radios, and defaults are the safe thing to fall back to.
+## Calibrate and status details
+
 170. **Calibrate sets the TX level, and asks for a restart instead of changing a running
     gateway.** The setup guide and help promised "fine-tune it later under Calibrate levels",
     but the level was only in Settings. Calibrate now has the level slider and TXDELAY next to
@@ -693,6 +695,56 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     the exemption stays reachable from the setup guide's permissions page. A placeholder
     callsign (N0CALL) is warned about on Status, in Settings and in the guide but not refused:
     acoustic desk tests use it, and the transmit rules already require a valid callsign.
+
+## Live settings
+
+176. **Settings that are safe to change while running take effect on their next use; the rest
+    on restart.** The gateway used to read every setting once at start. Now the service collects
+    the settings flow while the engine runs and hands every change to one function,
+    `RadioEngine.applyLiveSettings`, which applies only the values in `core/settings/LiveTuning`
+    (mapped in `data/LiveSettings.kt`): PLI interval, minimum interval, distance and turn; store
+    and forward (re-send, relay, hold time, most repeats, gap, budget); TXDELAY, TXTAIL, TX
+    audio level, TX timeout, slot time, persistence, busy threshold, FX.25, time slots and GNSS
+    time. Each part takes the new values through a setter (`Gateway.reconfigure` for the PLI
+    scheduler and the store-and-forward limits, `SoftModemTransport.reconfigure` for the
+    modem) and uses them from its next decision: the next PLI check, the next repeat, the next
+    frame or tone. A transmission already on the air or waiting for the channel keeps the
+    values it started with, including its TX timeout, so a change can never cut a key-down
+    short or stretch it. Tightened store-and-forward settings drop held messages the new limits
+    no longer allow (relay or re-send switched off, past the hold time, repeated enough), which
+    is what a restart did, so the relay limits are never weaker live than after a restart.
+    Start-only, because changing them means reopening devices or sockets or changing what the
+    station is: callsign and SSID (the gateway's source address, slot from callsign, held
+    messages), TAK port and LAN access, the radio interface and everything about it (KISS host,
+    Bluetooth and USB devices, P25, DMR, D-STAR and NXDN settings, pacing, raw data log), audio
+    devices, PTT, and encryption (mode, cipher, passphrase, keys, hidden callsign). Rebuilding
+    those live would mean a restart in all but name. The engine keeps its own copy of the
+    settings it runs with: the start snapshot with the live values as last applied and what
+    auto-detection learned (P25 baud, framing and addresses, DMR addresses), so start-only
+    values read by reconnects never change mid-run. Each applied change is logged
+    ("Applied without restart: PLI interval 60 s → 20 s").
+
+177. **"Restart gateway now" is offered only when a saved change needs it, and says which.**
+    `RadioStatus.settings` carries what the running gateway uses; Settings compares it with the
+    stored settings (`Settings.restartChangesFrom`, ignoring live values and the settings the
+    gateway never reads) and shows "Restart to apply" naming the groups that differ (for
+    example "Callsign and SSID, TAK server port and LAN access"). Without such a change the card
+    says that changes take effect right away. A start-only value missing from the named groups
+    still asks for a restart, as "Other settings" (`core/settings/RestartCheck`), so a setting
+    added later cannot silently stay unapplied. The Security page keeps the restart on offer
+    while encryption is on, because imported key files are not settings and are read at start.
+    Changing back to the running value makes the prompt go away. The team profile import says
+    whether some of its changes need a restart. Picking a detected P25 or DMR radio still
+    restarts a running gateway by itself (it changes the radio interface).
+
+178. **Calibrate's TX level and TXDELAY apply to the next tone and packet.** This replaces the
+    restart button of decision 170: the level slider saves on release and the next calibration
+    tone is rendered with the new level; a tone that is playing keeps its level. TXDELAY applies
+    from the next packet (the test PLI, for example); the tones have no preamble. Each tone's log
+    line says the level it was sent at ("Calibration tone MARK for 5 s at 80% level"), so the
+    operator can tell which setting a measurement belongs to. The test packet text no longer
+    says it is sent at 0,0 without a position: since the test PLI is refused until a TAK client
+    has reported a position, the text says so.
 ## Failed sends
 
 163. **A frame only counts as sent once the transport says it went out.** The gateway hands out

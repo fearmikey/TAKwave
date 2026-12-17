@@ -159,8 +159,10 @@ has been run end to end.
       slot settings are ignored there (the settings screen hides them).
 - [ ] **Slot coordination over the air.** Slot numbers are configured by hand or derived from
       the callsign; stations do not negotiate or detect slot clashes.
-- [ ] **Live settings changes.** Settings are read when the gateway starts; use "Restart
-      gateway now".
+- [x] **Live settings changes.** Done for everything that can change safely while running
+      (position reports, store and forward, transmit timing and level, channel access, FX.25,
+      time slots); the radio, devices, ports, callsign and encryption still need "Restart
+      gateway now", which Settings offers only then (DECISIONS 176-178).
 - [ ] **Delivery confirmation** for chat. Store and forward re-sends a message when a station
       that missed it is heard, but nothing confirms that it arrived.
 - [ ] **Multi-hop relaying and AX.25 digipeating.** A relay passes a message on once; relayed
