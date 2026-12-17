@@ -44,6 +44,13 @@ That is why it needs no signing, survives ATAK updates, and works with other TAK
 - **Carries what matters:** your position (PLI), GeoChat messages, point markers, and
   emergency alerts (911, Ring The Bell, In Contact), which jump the queue and repeat every 30 s
   until canceled.
+- **Pops up emergency alerts heard on the air.** A 911, Ring The Bell or In Contact alert from
+  another station raises a heads-up notification, with distance and bearing when your position
+  is known, even with ATAK closed. The channel can be silenced in Android's settings.
+- **Store and forward.** Your own chat messages and markers are sent once more when a station
+  that was out of range is heard again (on by default). One well-placed station can also be
+  set up as a relay that passes on chat, markers and emergency alerts it heard directly from
+  their author (off by default; single hop, never position reports, with limits on repeats).
 - **Catches ATAK up when it connects.** Open ATAK after TAKwave, or let it reconnect, and the
   positions, markers and alerts already heard on the air appear at once, as from a TAK server.
 - **Built for a slow channel.** A position report is about 37 bytes on the air. Reports are
@@ -60,8 +67,8 @@ That is why it needs no signing, survives ATAK updates, and works with other TAK
   and terrain (US rules and the ARRL band plan). TAKwave never tunes the radio.
 - **Plays fair on a shared channel.** Carrier-sense channel access (p-persistent CSMA), plus
   optional GPS-timed transmit slots so stations take turns.
-- **Radio safe.** Refuses to transmit without a callsign, never re-sends what it heard, and a
-  watchdog force-releases PTT.
+- **Radio safe.** Refuses to transmit without a callsign, never re-sends what it heard unless
+  you turn on relaying (store and forward, above), and a watchdog force-releases PTT.
 - **Hardware you may already own.** A Digirig (or any USB sound card with a serial PTT line), a
   VOX cable, PTT by command over a Bluetooth serial link (presets include Kenwood TH-D74/TH-D75
   and Icom IC-705), a radio or TNC with built-in Bluetooth KISS, classic or Bluetooth LE (such
@@ -73,7 +80,8 @@ That is why it needs no signing, survives ATAK updates, and works with other TAK
 - **Optional payload encryption for Part 90 use**, with passphrase, key-file, and public-key
   options. Off by default; **not legal on amateur bands**.
 - **100% free software.** No Google Play Services, no analytics, no network access beyond the
-  local TAK socket. GPL-3.0-or-later.
+  local TAK socket and, if you choose the KISS over TCP backend, the link to your own TNC (such
+  as Dire Wolf). GPL-3.0-or-later.
 
 ## Who it is for
 
@@ -101,7 +109,8 @@ an external TNC or
 APCO packet data option, either an APX portable (APX 6000, APX 8000) on its USB cable with an
 OTG adapter, or an ASTRO 25 radio such as the XTS 2500 on its serial data cable and a
 USB-to-RS-232 adapter or a Bluetooth serial adapter, which carries TAKwave's packets as IP datagrams over the radio's own
-P25 modem (P25 radio packet data; not yet tested on a real radio, see
+P25 modem (P25 radio packet data; in a first field test an APX 8000 on USB transmitted
+TAKwave's packets, reception by a second radio and the serial-cable radios are not yet tested, see
 [docs/PROTOCOL.md](docs/PROTOCOL.md) section 10; other makers' P25 radios with IP packet data
 too); a MOTOTRBO or Hytera DMR radio on its USB programming cable with an OTG adapter, which
 carries the packets as DMR data calls to a talkgroup (amateur DMR radios such as AnyTone cannot
@@ -112,7 +121,9 @@ hardware at all for the acoustic test below.
 
 ## Install
 
-Build from source (see [Building](#building)), or once published, install from F-Droid.
+Download the signed APK (`TAKwave-X.Y.Z.apk`) from
+[GitHub Releases](https://github.com/fearmikey/TAKwave/releases) and install it, or build from
+source (see [Building](#building)). Once published, it can also be installed from F-Droid.
 
 ## Quick start
 
@@ -219,7 +230,8 @@ green while the other phone transmits. Red means too loud; gray means too quiet.
 | Channel access | Waits for a clear channel, then p-persistent CSMA (slot 100 ms, persistence 63) |
 | TX timeout | 10 s per transmission, then PTT is forced off |
 
-All of these are adjustable in Settings.
+Position reporting, channel access and the TX timeout are adjustable in Settings; the priority
+order and the 2-minute limit for queued traffic are fixed.
 
 ### Taking turns: time slots
 
@@ -305,7 +317,8 @@ attach it to a bug report.
 
 ## Building
 
-Requirements: JDK 17 or newer and the Android SDK (platform 37). No other setup.
+Requirements: JDK 25 (the Gradle daemon asks for it in `gradle/gradle-daemon-jvm.properties`)
+and the Android SDK (platform 37). No other setup.
 
 ```sh
 ./gradlew :core:test          # protocol, modem and gateway unit tests
@@ -313,8 +326,9 @@ Requirements: JDK 17 or newer and the Android SDK (platform 37). No other setup.
 ./gradlew assembleRelease     # unsigned unless keystore.properties exists
 ```
 
-GitHub Actions runs the same three commands (debug only) on every push and pull request
-(`.github/workflows/ci.yml`).
+GitHub Actions runs `./gradlew :core:test assembleDebug lintDebug` on every push to `master` and
+every pull request, then `scripts/check-apk-classes.sh` to check that the debug APK carries its
+runtime-only classes (`.github/workflows/ci.yml`). Release APKs are never built there.
 
 Every build runs `checkFossDependencies`, which fails if a Google Play Services, Firebase,
 ML Kit, Play Billing or Play Core artifact appears anywhere in the dependency graph.

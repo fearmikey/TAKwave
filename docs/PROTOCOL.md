@@ -420,8 +420,8 @@ byte (section 4.4).
   a station that was not heard within the presence window (default 3 minutes) of any earlier
   transmission of that message. A direct chat is re-sent only when its recipient is heard. A
   re-send carries the extension with hop count 0 and the age.
-* **Relay.** A station configured as a relay may pass on a chat message or marker that it heard
-  **directly from its author** (no relay byte, or hop count 0), first after a random delay of
+* **Relay.** A station configured as a relay may pass on a chat message, marker or emergency
+  alert (or its cancel) that it heard **directly from its author** (no relay byte, or hop count 0), first after a random delay of
   4 to 10 s, then again under the same rule as a re-send. A relayed frame carries the relay's
   callsign as AX.25 source and the extension with hop count 1 and the age. The age includes the
   time the relay held the message. A frame with a hop count of 1 or more is never relayed, so a
