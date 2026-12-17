@@ -69,7 +69,9 @@ import com.fearmikey.takwave.audio.AudioDeviceOption
 import com.fearmikey.takwave.audio.AudioDevices
 import com.fearmikey.takwave.core.ax25.Ax25Address
 import com.fearmikey.takwave.core.gateway.Gateway
+import com.fearmikey.takwave.core.settings.AudioDeviceNames
 import com.fearmikey.takwave.core.settings.FieldSync
+import com.fearmikey.takwave.core.settings.StationText
 import com.fearmikey.takwave.core.settings.IntField
 import com.fearmikey.takwave.data.CipherChoice
 import com.fearmikey.takwave.data.EncryptionMode
@@ -253,6 +255,7 @@ private fun StationPage(container: AppContainer, settings: Settings, status: Rad
                 onChange = { v -> update { it.copy(callsign = v) } },
                 filter = { it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(6) },
             )
+            PlaceholderCallsignNote(settings.callsign)
             IntSetting("SSID", settings.ssid, 0..15) { v -> update { it.copy(ssid = v) } }
             Text(
                 "Your callsign is sent in the clear in every packet as the station identification.",
@@ -818,14 +821,16 @@ internal fun P25DataSettings(settings: Settings, deviceTick: Int, running: Boole
 
     Spacer(Modifier.height(8.dp))
     TextSetting(
-        label = "This phone's IP address (radio's \"mobile computer\" IP)",
+        label = "This phone's IP address",
+        supporting = "The radio's \"mobile computer\" IP",
         value = settings.p25LocalIp,
         error = if (Ipv4.parse(settings.p25LocalIp).let { it == null || it == 0 }) "Enter an address such as 192.168.128.2" else null,
         onChange = { v -> update { it.copy(p25LocalIp = v) } },
         filter = { it.filter { ch -> ch.isDigit() || ch == '.' }.take(15) },
     )
     TextSetting(
-        label = "Radio's IP address on the cable (\"subscriber\" IP)",
+        label = "Radio's IP address on the cable",
+        supporting = "The radio's \"subscriber\" IP",
         value = settings.p25RadioIp,
         error = if (Ipv4.parse(settings.p25RadioIp) == null) "Enter an address such as 192.168.128.1" else null,
         onChange = { v -> update { it.copy(p25RadioIp = v) } },
@@ -895,8 +900,9 @@ private fun EncryptionDetails(container: AppContainer, settings: Settings, updat
     val scope = rememberCoroutineScope()
     var keyTick by remember { mutableIntStateOf(0) }
     var pendingSlot by rememberSaveable { mutableStateOf(KeySlot.SYMMETRIC) }
-    // Keyed by mode, so a message about another mode's key does not stay on screen after switching.
-    var importMessage by remember(mode) { mutableStateOf<String?>(null) }
+    // The result of the last import, shown under the slot it was for. Keyed by mode, so a message
+    // about another mode's key does not stay on screen after switching.
+    var importMessage by remember(mode) { mutableStateOf<Pair<KeySlot, String>?>(null) }
     // Key files from before ECDH and ECIES had separate slots go to the mode shown first.
     LaunchedEffect(mode) {
         withContext(Dispatchers.IO) { container.keyFiles.adoptLegacyKeys(mode) }
@@ -907,7 +913,7 @@ private fun EncryptionDetails(container: AppContainer, settings: Settings, updat
         if (uri != null) {
             val slot = pendingSlot
             scope.launch {
-                importMessage = withContext(Dispatchers.IO) {
+                importMessage = slot to withContext(Dispatchers.IO) {
                     try {
                         "Imported: " + container.keyFiles.import(slot, uri)
                     } catch (e: Exception) {
@@ -928,6 +934,9 @@ private fun EncryptionDetails(container: AppContainer, settings: Settings, updat
             Text(label, style = MaterialTheme.typography.labelLarge)
             Text(info ?: "Not loaded", style = MaterialTheme.typography.bodyMedium, color = if (info == null) WarnAmber else RxGreen)
             Text(hint, style = MaterialTheme.typography.bodySmall)
+            importMessage?.takeIf { it.first == slot }?.second?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = if (it.startsWith("Imported")) RxGreen else WarnAmber)
+            }
             Row {
                 OutlinedButton(onClick = {
                     pendingSlot = slot
@@ -989,9 +998,6 @@ private fun EncryptionDetails(container: AppContainer, settings: Settings, updat
             )
         }
     }
-    importMessage?.let {
-        Text(it, style = MaterialTheme.typography.bodyMedium, color = if (it.startsWith("Imported")) RxGreen else WarnAmber)
-    }
     if (mode != EncryptionMode.ECIES_TEAM) {
         Spacer(Modifier.height(8.dp))
         Text("Cipher", style = MaterialTheme.typography.labelLarge)
@@ -1022,10 +1028,31 @@ private fun EncryptionDetails(container: AppContainer, settings: Settings, updat
     )
 }
 
+/**
+ * The picker entries: devices that can be wired to a radio, with readable names. A hidden type
+ * (remote submix, FM tuner) stays listed only while it is the stored choice, so it can be changed.
+ */
 private fun audioChoices(options: List<AudioDeviceOption>, selected: String): List<Pair<String, String>> = buildList {
     add("" to "System default")
-    options.forEach { add(it.key to it.label) }
-    if (selected.isNotEmpty() && options.none { it.key == selected }) add(selected to "$selected (not connected)")
+    options.forEach { o ->
+        val label = AudioDeviceNames.label(o.key)
+        if (label != null) add(o.key to label) else if (o.key == selected) add(o.key to o.label)
+    }
+    if (selected.isNotEmpty() && options.none { it.key == selected }) {
+        add(selected to "${AudioDeviceNames.label(selected) ?: selected} (not connected)")
+    }
+}
+
+/** Says that a placeholder callsign such as N0CALL is not a real station. A warning only: it may be used for tests. */
+@Composable
+internal fun PlaceholderCallsignNote(callsign: String) {
+    if (StationText.isPlaceholder(callsign)) {
+        Text(
+            "${callsign.uppercase()} is a placeholder, not a real callsign. Enter your own before transmitting on the air.",
+            style = MaterialTheme.typography.bodySmall,
+            color = WarnAmber,
+        )
+    }
 }
 
 @Composable
@@ -1037,6 +1064,8 @@ internal fun TextSetting(
     password: Boolean = false,
     capitalize: Boolean = false,
     filter: (String) -> String = { it },
+    /** Detail shown under the field while there is no error, so the label stays one line. */
+    supporting: String? = null,
 ) {
     // Local text state keeps typing smooth; the stored value catches up asynchronously. When the
     // stored value changes from elsewhere (a team profile, a radio detection), the field follows it
@@ -1053,7 +1082,7 @@ internal fun TextSetting(
         label = { Text(label) },
         singleLine = true,
         isError = error != null,
-        supportingText = error?.let { { Text(it) } },
+        supportingText = (error ?: supporting)?.let { { Text(it) } },
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
             capitalization = if (capitalize) KeyboardCapitalization.Characters else KeyboardCapitalization.None,

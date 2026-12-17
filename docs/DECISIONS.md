@@ -733,3 +733,15 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     Also: a client reader or writer thread that hits an `Error` (not just an `Exception`) now
     logs it and drops only that client instead of taking the app down, and "Send test PLI" is
     refused while no local position is known instead of sending 0,0.
+170. **Calibrate sets the TX level, and asks for a restart instead of changing a running
+    gateway.** The setup guide and help promised "fine-tune it later under Calibrate levels",
+    but the level was only in Settings. Calibrate now has the level slider and TXDELAY next to
+    the test tones. The gateway reads its settings when it starts (TODO: live settings changes)
+    and renders each tone with that level, so a change made while it runs is saved and a
+    "Restart gateway now" button appears under the slider; the next tone after the restart uses
+    the new level. Changing a tone that is already playing would need the engine to apply the
+    level live, which is a larger change for later. In the same round every nudge got a
+    persistent close: the Battery card on Status has "Not now" (`batteryPromptDismissed`), and
+    the exemption stays reachable from the setup guide's permissions page. A placeholder
+    callsign (N0CALL) is warned about on Status, in Settings and in the guide but not refused:
+    acoustic desk tests use it, and the transmit rules already require a valid callsign.
