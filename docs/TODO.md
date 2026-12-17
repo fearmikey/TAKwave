@@ -112,6 +112,7 @@ has been run end to end.
 - [ ] The in-app QR scanner (Settings > Team profile > Scan QR code) with a real phone camera:
       the emulator's camera shows black frames, so only the permission flow, the preview
       screen and the decoder's unit tests have run. Check focus and speed on a screen-shown code.
+      Also tap Scan QR code after "Don't allow" twice: it should go straight to the camera note.
 - [ ] Team profiles by NFC between two real phones (card emulation on one, reading on the other,
       also with the reader on its home screen) and writing an NTAG213/215 sticker. The emulator
       has no NFC; the Type 4 Tag exchange is unit-tested with a simulated reader.
