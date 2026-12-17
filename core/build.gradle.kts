@@ -20,6 +20,8 @@ dependencies {
     // The XmlPull API and the kXML parser are needed to compile and to test. At runtime :app
     // supplies the parser through :xmlparser (see that module for why).
     compileOnly(libs.kxml2)
+    // QR decoding of camera frames for the in-app team profile scanner (Apache-2.0, pure Java).
+    implementation(libs.zxing.core)
     testImplementation(libs.kxml2)
     testImplementation(libs.junit)
 }

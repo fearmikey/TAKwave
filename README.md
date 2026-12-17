@@ -60,7 +60,8 @@ That is why it needs no signing, survives ATAK updates, and works with other TAK
   (compatible with Dire Wolf) and can send them, so weak packets get repaired instead of lost.
 - **Shows how the channel is doing:** channel busy, your own air time, repaired and lost packets,
   and how many of each station's position reports arrive.
-- **Team profiles:** share the settings everyone must agree on as a QR code, file or text.
+- **Team profiles:** share the settings everyone must agree on as a QR code, file or text,
+  and scan a teammate's code right in TAKwave.
   Keys are never included, and nothing is applied without confirmation.
 - **Radio guide:** suggested band (2 m or 70 cm amateur, VHF or UHF business band), channel
   width, frequencies to use and to avoid, and radio settings for data, based on your license

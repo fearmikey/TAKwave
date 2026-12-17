@@ -747,3 +747,26 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     the exemption stays reachable from the setup guide's permissions page. A placeholder
     callsign (N0CALL) is warned about on Status, in Settings and in the guide but not refused:
     acoustic desk tests use it, and the transmit rules already require a valid callsign.
+
+## Scanning team profiles in the app
+
+181. **In-app QR scanning uses CameraX and ZXing, not a Play services scanner.** The owner
+    approved adding AndroidX CameraX (Apache-2.0: `camera-camera2`, `camera-lifecycle`,
+    `camera-view` 1.7.0) and the CAMERA permission for this. ZXing core, already used to draw
+    the profile QR code, now also decodes: `core/qr/QrDecoder` takes one frame's Y plane
+    (PlanarYUVLuminanceSource, QRCodeReader, so only QR codes) and is unit-tested with codes
+    ZXing generates, including a rotated code, row padding and a Y plane without the last row's
+    padding. ML Kit and the GMS code scanner were not options (FOSS rule, `checkFossDependencies`
+    still passes). Cost: the release APK grows by about 1.3 MB (CameraX code plus two small
+    native helper libraries per ABI). The camera feature is declared `required="false"` so
+    phones without a camera still install; the button is hidden there.
+182. **Camera access is asked for only when Scan QR code is tapped, and a scan never applies
+    anything.** A short in-app explanation comes first; a refusal leaves a note with an "Open
+    app settings" button (Android stops showing its own prompt after two refusals) and points
+    to Paste and Load from file. The camera is bound only while the full-screen scanner is open
+    and released when it closes; frames are copied, decoded and dropped on a background thread.
+    A `takwave://` result goes into `AppContainer.pendingProfile`, the same path as Paste, so
+    `TeamProfile.parse` and the review dialog validate it and nothing changes without Apply;
+    any other content shows "not a TAKwave team profile" with a short printable preview and
+    scanning goes on. The preview is a TextureView (`COMPATIBLE`): inside a Compose dialog a
+    SurfaceView's hole is painted over by the dialog's background.

@@ -11,6 +11,7 @@ coroutines = "1.11.0"
 kxml2 = "2.3.0"
 annotation = "1.9.1"
 zxing = "3.5.4"
+camerax = "1.7.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -26,8 +27,13 @@ kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kxml2 = { group = "net.sf.kxml", name = "kxml2", version.ref = "kxml2" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
-# QR code generation only (Apache-2.0, pure Java); no camera or scanning code is used.
+# QR codes (Apache-2.0, pure Java): generating the team profile code, and decoding camera frames
+# in :core (QrDecoder). No Google Play services or ML Kit scanner is used.
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
+# CameraX (Apache-2.0, AndroidX) for the in-app team profile QR scanner only.
+androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
+androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
+androidx-camera-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

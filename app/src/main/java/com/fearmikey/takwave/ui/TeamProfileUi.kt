@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.fearmikey.takwave.ui
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -40,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.fearmikey.takwave.AppContainer
 import com.fearmikey.takwave.core.profile.TeamProfile
 import com.fearmikey.takwave.data.EncryptionMode
@@ -64,6 +69,14 @@ internal fun TeamProfileSection(container: AppContainer, settings: Settings) {
     val scope = rememberCoroutineScope()
     var sharing by rememberSaveable { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    val hasCamera = remember { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    var cameraRationale by rememberSaveable { mutableStateOf(false) }
+    var cameraDenied by rememberSaveable { mutableStateOf(false) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        cameraDenied = !granted
+        scanning = granted
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -73,13 +86,24 @@ internal fun TeamProfileSection(container: AppContainer, settings: Settings) {
         }
     }
 
-    Section("Team profile", info = HelpText.TEAM_PROFILE) {
+    Section("Team profile", info = HelpText.TEAM_PROFILE + "\n\n" + HelpText.TEAM_PROFILE_SCAN) {
         Text(
             "Share the settings your team has to agree on, or load a teammate's. Keys and passphrases are never included.",
             style = MaterialTheme.typography.bodySmall,
         )
         Spacer(Modifier.height(8.dp))
         OutlinedButton(onClick = { sharing = true }) { Text("Share my setup") }
+        if (hasCamera) {
+            OutlinedButton(onClick = {
+                message = null
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    cameraDenied = false
+                    scanning = true
+                } else {
+                    cameraRationale = true
+                }
+            }) { Text("Scan QR code") }
+        }
         Row {
             OutlinedButton(onClick = {
                 message = null
@@ -97,8 +121,52 @@ internal fun TeamProfileSection(container: AppContainer, settings: Settings) {
             }) { Text("Paste") }
         }
         message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = WarnAmber) }
+        if (cameraDenied) {
+            Text(
+                "Camera access is off, so TAKwave cannot scan. Allow Camera for TAKwave in Android settings " +
+                    "(Apps > TAKwave > Permissions), or use Paste or Load from file.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = WarnAmber,
+            )
+            TextButton(onClick = {
+                context.startActivity(
+                    Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }) { Text("Open app settings") }
+        }
     }
     if (sharing) ProfileShareDialog(settings) { sharing = false }
+    if (cameraRationale) {
+        AlertDialog(
+            onDismissRequest = { cameraRationale = false },
+            title = { Text("Use the camera?") },
+            text = {
+                Text(
+                    "TAKwave uses the camera only while the scanner is open, to read a team profile QR code. " +
+                        "Frames are read on this phone and never saved or sent. Android asks you next.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    cameraRationale = false
+                    cameraPermission.launch(Manifest.permission.CAMERA)
+                }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(onClick = { cameraRationale = false }) { Text("Not now") } },
+        )
+    }
+    if (scanning) {
+        QrScannerDialog(
+            onProfile = { link ->
+                scanning = false
+                // The same review and confirmation as a pasted link; nothing is applied from here.
+                container.pendingProfile.value = link.take(TeamProfile.MAX_LENGTH + 1)
+            },
+            onDismiss = { scanning = false },
+        )
+    }
 }
 
 /** Shows this station's profile as a QR code, with options to share it as a file or copy it as text. */
@@ -146,7 +214,7 @@ private fun ProfileShareDialog(settings: Settings, onDismiss: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     QrCode(link, Modifier.fillMaxWidth().aspectRatio(1f))
                     Text(
-                        "Scan with the other phone's camera app, or send it as a file or text.",
+                        "Scan it with Scan QR code in TAKwave (or the camera app) on the other phone, or send it as a file or text.",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 4.dp),
                     )
