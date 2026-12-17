@@ -15,6 +15,7 @@ import com.fearmikey.takwave.core.codec.PliMessage
 import com.fearmikey.takwave.core.codec.Role
 import com.fearmikey.takwave.core.codec.Team
 import com.fearmikey.takwave.core.gateway.Gateway
+import com.fearmikey.takwave.core.gateway.NoteThrottle
 import com.fearmikey.takwave.core.gateway.RxKind
 import com.fearmikey.takwave.core.gateway.TxKind
 import com.fearmikey.takwave.core.sched.RepeatConfig
@@ -130,7 +131,10 @@ class RadioEngine(
     private var warnedBadFrames = false
     /** Delivery failures a digital radio has reported, so each kind raises one warning. */
     private val reportedUndelivered = HashSet<String>()
-    private var audioSource: AndroidAudioSource? = null
+    /** Written by the receive thread when it reopens a failed audio input. */
+    @Volatile private var audioSource: AndroidAudioSource? = null
+    /** Keeps refused client events from flooding the packet log. */
+    private val rejectedNotes = NoteThrottle()
     private var audioSink: AndroidAudioSink? = null
     private var serialPtt: SerialPtt? = null
     private var bluetoothPtt: BluetoothPtt? = null
@@ -346,6 +350,11 @@ class RadioEngine(
                 txTimeoutMs = settings.txTimeoutS * 1000,
                 fx25CheckBytes = settings.fx25.checkBytes,
             ),
+            // A failed input (USB sound card unplugged, microphone taken) is opened again, preferring the chosen device.
+            reopenSource = {
+                AndroidAudioSource(context, AudioDevices.findInput(context, settings.inputDevice)).also { audioSource = it }
+            },
+            onInputStatus = { message, problem -> log.add(if (problem) LogKind.ERROR else LogKind.INFO, message) },
         ).also { softModem = it }
     }
 
@@ -629,7 +638,7 @@ class RadioEngine(
             else SlotSchedule.autoSlot(settings.address?.toString() ?: "", count)
             val config = SlotConfig(slotMs = settings.slotLengthMs, slotCount = count, slotIndex = index)
             slotInfo = "Time slot ${index + 1} of $count, ${settings.slotLengthMs / 1000.0} s each" +
-                if (settings.slotIndex < 0) " (slot chosen from callsign)" else ""
+                if (settings.slotIndex !in 0 until count) " (slot chosen from callsign)" else ""
             // The longest packet must fit a slot, or it would always spill into a neighbor's.
             val longestMs = settings.txDelayMs + settings.txTailMs + (272 * 8 * 1000L / 1200) * 7 / 6
             if (longestMs + config.guardMs > settings.slotLengthMs) {
@@ -668,7 +677,13 @@ class RadioEngine(
         val outcome = gw.onClientEvent(xml)
         if (outcome.relay) server?.sendToAll(xml, exceptClientId = clientId)
         outcome.reply?.let { server?.sendTo(clientId, it) }
-        if (outcome.note != null) Log.d(TAG, "client $clientId: ${outcome.note}")
+        val note = outcome.note ?: return
+        Log.d(TAG, "client $clientId: $note")
+        // Something the client meant for the air was refused: tell the operator, at most once per reason per 10 s.
+        if (outcome.rejected) {
+            val held = rejectedNotes.admit(note, System.currentTimeMillis()) ?: return
+            info("TAK client $clientId: not sent: $note" + if (held > 0) " ($held more like this since the last report)" else "")
+        }
     }
 
     private fun onRfFrame(frame: ByteArray) {
@@ -843,10 +858,15 @@ class RadioEngine(
             localPosition = gw?.localPosition,
             softModem = softModem != null,
             txTimeoutS = settings.txTimeoutS,
-            backendInfo = backendInfo + if (kiss?.connected == false || ipRadio?.connected == false || serialData?.connected == false) " (not connected)" else "",
+            backendInfo = backendInfo + when {
+                kiss?.connected == false || ipRadio?.connected == false || serialData?.connected == false -> " (not connected)"
+                softModem?.inputProblem != null -> " (audio input failed, not receiving)"
+                else -> ""
+            },
             cipherInfo = cipherInfo,
             slotInfo = if (slotInfo.isEmpty()) "" else "$slotInfo; $timeInfo",
-            warnings = synchronized(warnings) { warnings.toList() },
+            // A failed audio input shows as a warning card until it works again.
+            warnings = synchronized(warnings) { warnings.toList() } + listOfNotNull(softModem?.inputProblem),
             ownAlerts = gw?.ownAlerts() ?: emptyList(),
             heardAlerts = gw?.heardAlerts() ?: emptyList(),
             health = stats.snapshot(),
@@ -876,7 +896,7 @@ class RadioEngine(
         }, "takwave-tone").start()
     }
 
-    /** Queues one PLI that identifies this station, at the last local position if one is known. */
+    /** Queues one PLI that identifies this station at the last local position. Refused while no position is known. */
     fun sendTestPli() {
         val gw = gateway
         val address = settings.address
@@ -884,18 +904,26 @@ class RadioEngine(
             log.add(LogKind.ERROR, "Test PLI needs a running gateway and a callsign")
             return
         }
-        val pos = gw.localPosition
+        // Without a position it would go out as 0,0: a marker off West Africa on every teammate's map.
+        val pos = gw.localPosition ?: run {
+            val message = "Test PLI not sent: no position yet. Connect ATAK (with GPS or a set position) first."
+            log.add(LogKind.ERROR, message)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         val pli = PliMessage(
             uid = "TAKWAVE-$address",
             callsign = address.toString(),
             cotType = "a-f-G-U-C",
-            latE7 = ((pos?.first ?: 0.0) * 1e7).toLong().toInt(),
-            lonE7 = ((pos?.second ?: 0.0) * 1e7).toLong().toInt(),
+            latE7 = (pos.first * 1e7).toLong().toInt(),
+            lonE7 = (pos.second * 1e7).toLong().toInt(),
             team = Team.CYAN,
             role = Role.TEAM_MEMBER,
             intervalS = settings.pliBaseS,
         )
-        if (gw.enqueue(pli)) log.add(LogKind.INFO, "Test PLI queued" + if (pos == null) " (no local position yet, sent as 0,0)" else "")
+        if (gw.enqueue(pli)) log.add(LogKind.INFO, "Test PLI queued")
         else log.add(LogKind.ERROR, "Test PLI refused: transmitting is disabled or the queue is full")
     }
 

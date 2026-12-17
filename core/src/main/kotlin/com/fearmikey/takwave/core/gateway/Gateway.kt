@@ -50,6 +50,11 @@ data class ClientOutcome(
     val acceptedForRf: Boolean = false,
     /** Why the event was not accepted for RF; for the debug log. */
     val note: String? = null,
+    /**
+     * True when the client meant the event for RF but it was refused (unreadable, incomplete,
+     * no callsign, queue full): [note] is worth showing the operator.
+     */
+    val rejected: Boolean = false,
 )
 
 /** Why a frame is being transmitted. */
@@ -207,11 +212,11 @@ class Gateway(
     // ---- TAK client -> RF ----
 
     fun onClientEvent(xml: String): ClientOutcome {
-        val event = CotParser.parse(xml) ?: return ClientOutcome(relay = false, note = "malformed CoT dropped")
+        val event = CotParser.parse(xml) ?: return ClientOutcome(relay = false, note = MALFORMED_NOTE, rejected = true)
         val now = clock.nowMs()
         return when (val c = CotMapper.classify(event, pliConfig.baseIntervalS)) {
             is Classified.Ping -> ClientOutcome(relay = false, reply = CotBuilder.pong(now), note = "ping answered locally")
-            is Classified.Drop -> ClientOutcome(relay = true, note = c.reason)
+            is Classified.Drop -> ClientOutcome(relay = true, note = c.reason, rejected = c.rejected)
             is Classified.Send -> offer(c.message, now)
         }
     }
@@ -220,7 +225,7 @@ class Gateway(
     private fun offer(message: TakMessage, now: Long): ClientOutcome {
         if (message is PliMessage) localPosition = message.lat to message.lon
         if (loopGuard.isFromRf(message, now)) return ClientOutcome(relay = true, note = "originated from RF, not retransmitted")
-        if (source == null) return ClientOutcome(relay = true, note = "no callsign configured, not transmitting")
+        if (source == null) return ClientOutcome(relay = true, note = "no callsign configured, not transmitting", rejected = true)
         if (message is EmergencyMessage) {
             beacon.update(message, now)
             // Remember our own alert, so a relayed copy of it is not delivered back to the clients.
@@ -234,7 +239,7 @@ class Gateway(
         val ok = queue.offer(message, now)
         // Remember our own traffic, so a relayed copy of it is not delivered back to the clients.
         if (ok) seen.accept(message, originMs = now, nowMs = now)
-        return ClientOutcome(relay = true, acceptedForRf = ok, note = if (ok) null else "transmit queue full")
+        return ClientOutcome(relay = true, acceptedForRf = ok, note = if (ok) null else "transmit queue full", rejected = !ok)
     }
 
     /** Queues a message directly, bypassing classification (used for the calibration test PLI). */
@@ -520,6 +525,8 @@ class Gateway(
         val HIDDEN_SOURCE = Ax25Address("TAKWV", 15)
         /** Identical payloads inside this window are treated as digipeated or multipath copies. */
         const val DUPLICATE_WINDOW_MS = 5_000L
+        /** Why an event a client sent could not be read at all. */
+        const val MALFORMED_NOTE = "unreadable CoT event dropped (bad XML, no uid or type, or position missing or out of range)"
         private const val MAX_TRACKED = 256
         /** A fresh message is dropped after this many failed sends (or two minutes, whichever comes first). */
         const val MAX_SEND_ATTEMPTS = 5
