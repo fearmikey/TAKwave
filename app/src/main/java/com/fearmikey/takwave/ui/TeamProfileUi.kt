@@ -4,7 +4,9 @@ package com.fearmikey.takwave.ui
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -42,11 +44,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.fearmikey.takwave.AppContainer
+import com.fearmikey.takwave.R
 import com.fearmikey.takwave.core.profile.TeamProfile
 import com.fearmikey.takwave.data.EncryptionMode
 import com.fearmikey.takwave.data.Settings
@@ -54,6 +60,7 @@ import com.fearmikey.takwave.data.restartChangesFrom
 import com.fearmikey.takwave.data.profileChanges
 import com.fearmikey.takwave.data.toTeamProfile
 import com.fearmikey.takwave.data.withTeamProfile
+import com.fearmikey.takwave.core.qr.CameraAsk
 import com.fearmikey.takwave.core.qr.ScanResult
 import com.fearmikey.takwave.net.Sharing
 import com.fearmikey.takwave.nfc.NfcSupport
@@ -77,9 +84,11 @@ internal fun TeamProfileSection(container: AppContainer, settings: Settings) {
     var scanning by rememberSaveable { mutableStateOf(false) }
     var cameraRationale by rememberSaveable { mutableStateOf(false) }
     var cameraDenied by rememberSaveable { mutableStateOf(false) }
+    val appName = stringResource(R.string.app_name)
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         cameraDenied = !granted
         scanning = granted
+        if (!granted) cameraRefusedBefore(context, true)
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -100,11 +109,20 @@ internal fun TeamProfileSection(container: AppContainer, settings: Settings) {
         if (hasCamera) {
             OutlinedButton(onClick = {
                 message = null
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                    cameraDenied = false
-                    scanning = true
-                } else {
-                    cameraRationale = true
+                val next = CameraAsk.next(
+                    granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+                    refusedBefore = cameraRefusedBefore(context),
+                    androidWouldExplain = context.findActivity()
+                        ?.let { ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.CAMERA) } == true,
+                )
+                when (next) {
+                    CameraAsk.Next.SCAN -> {
+                        cameraDenied = false
+                        scanning = true
+                    }
+                    CameraAsk.Next.EXPLAIN -> cameraRationale = true
+                    // Denied for good: Android answers at once, and the note below says where to turn it on.
+                    CameraAsk.Next.ASK_ANDROID -> cameraPermission.launch(Manifest.permission.CAMERA)
                 }
             }) { Text("Scan QR code") }
         }
@@ -134,8 +152,8 @@ internal fun TeamProfileSection(container: AppContainer, settings: Settings) {
         message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = WarnAmber) }
         if (cameraDenied) {
             Text(
-                "Camera access is off, so TAKwave cannot scan. Allow Camera for TAKwave in Android settings " +
-                    "(Apps > TAKwave > Permissions), or use Paste or Load from file.",
+                "Camera access is off, so $appName cannot scan. Allow Camera for $appName in Android settings " +
+                    "(Apps > $appName > Permissions), or use Paste or Load from file.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = WarnAmber,
             )
@@ -165,7 +183,7 @@ internal fun TeamProfileSection(container: AppContainer, settings: Settings) {
             title = { Text("Use the camera?") },
             text = {
                 Text(
-                    "TAKwave uses the camera only while the scanner is open, to read a team profile QR code. " +
+                    "$appName uses the camera only while the scanner is open, to read a team profile QR code. " +
                         "Frames are read on this phone and never saved or sent. Android asks you next.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -432,4 +450,20 @@ private fun readSmallText(context: Context, uri: Uri): String? = try {
     }
 } catch (_: Exception) {
     null
+}
+
+/** Whether Android refused the camera to an earlier Scan QR code on this install (see [CameraAsk]). */
+private fun cameraRefusedBefore(context: Context): Boolean =
+    context.getSharedPreferences(PERMISSION_PREFS, Context.MODE_PRIVATE).getBoolean(CAMERA_REFUSED, false)
+
+private fun cameraRefusedBefore(context: Context, refused: Boolean) =
+    context.getSharedPreferences(PERMISSION_PREFS, Context.MODE_PRIVATE).edit { putBoolean(CAMERA_REFUSED, refused) }
+
+private const val PERMISSION_PREFS = "permissions"
+private const val CAMERA_REFUSED = "camera_refused"
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
