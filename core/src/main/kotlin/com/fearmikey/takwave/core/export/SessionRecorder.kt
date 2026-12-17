@@ -5,6 +5,7 @@ import com.fearmikey.takwave.core.codec.ChatMessage
 import com.fearmikey.takwave.core.codec.EmergencyMessage
 import com.fearmikey.takwave.core.codec.MarkerMessage
 import com.fearmikey.takwave.core.codec.PliMessage
+import com.fearmikey.takwave.core.codec.ReceiptMessage
 import com.fearmikey.takwave.core.gateway.RfOutcome
 import kotlin.math.abs
 
@@ -114,6 +115,13 @@ class SessionRecorder(
                 is ChatMessage -> if (st.takCallsign == null) st.takCallsign = message.senderCallsign.ifEmpty { null }
                 is EmergencyMessage -> if (st.takCallsign == null) st.takCallsign = message.text.ifEmpty { null }
                 is MarkerMessage -> {}
+                // An alert receipt names the station that heard the alert and where it was (receipts are never relayed).
+                is ReceiptMessage -> {
+                    if (st.takCallsign == null) st.takCallsign = message.callsign?.ifEmpty { null }
+                    val lat = message.latE7
+                    val lon = message.lonE7
+                    if (lat != null && lon != null) addPoint(st, TrackPoint(nowMs, lat / 1e7, lon / 1e7))
+                }
             }
         }
         // Repeats of something already received add no new position.
@@ -135,7 +143,7 @@ class SessionRecorder(
                     if (!relayed) addPoint(st, TrackPoint(nowMs, message.lat, message.lon))
                 }
             }
-            is ChatMessage -> {}
+            is ChatMessage, is ReceiptMessage -> {}
         }
     }
 

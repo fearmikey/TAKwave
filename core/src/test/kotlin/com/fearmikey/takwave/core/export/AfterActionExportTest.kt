@@ -6,6 +6,8 @@ import com.fearmikey.takwave.core.codec.EmergencyKind
 import com.fearmikey.takwave.core.codec.EmergencyMessage
 import com.fearmikey.takwave.core.codec.MarkerMessage
 import com.fearmikey.takwave.core.codec.PliMessage
+import com.fearmikey.takwave.core.codec.ReceiptKind
+import com.fearmikey.takwave.core.codec.ReceiptMessage
 import com.fearmikey.takwave.core.gateway.RfOutcome
 import com.fearmikey.takwave.core.gateway.RxKind
 import org.junit.Assert.assertEquals
@@ -121,6 +123,24 @@ class AfterActionExportTest {
         assertEquals("BRAVO", b.takCallsign)
         assertTrue(b.points.isEmpty())
         assertNull(s.own)
+    }
+
+    @Test
+    fun alertReceiptNamesAndPlacesTheStationThatHeardTheAlert() {
+        val r = SessionRecorder()
+        r.reset(t0, "N0OWN")
+        val receipt = ReceiptMessage(ReceiptKind.ALERT_HEARD, listOf(0x1234), "CHARLIE", (30.5 * 1e7).toInt(), (-97.5 * 1e7).toInt())
+        r.onRfOutcome(RfOutcome(null, receipt, "N0CCC", kind = RxKind.DELIVERED), t0 + 5_000)
+        // A chat receipt carries no name or position.
+        r.onRfOutcome(RfOutcome(null, ReceiptMessage(ReceiptKind.CHAT_DELIVERED, listOf(1)), "N0DDD", kind = RxKind.DELIVERED), t0 + 6_000)
+        val s = r.snapshot(t0 + 10_000)
+        val c = s.stations.first { it.station == "N0CCC" }
+        assertEquals("CHARLIE", c.takCallsign)
+        assertEquals(listOf(t0 + 5_000), c.points.map { it.timeMs })
+        assertEquals(-97.5, c.points.single().lon, 1e-6)
+        val d = s.stations.first { it.station == "N0DDD" }
+        assertNull(d.takCallsign)
+        assertTrue(d.points.isEmpty())
     }
 
     @Test
