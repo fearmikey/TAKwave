@@ -187,7 +187,6 @@ private fun ProfileShareDialog(settings: Settings, onDismiss: () -> Unit) {
  */
 @Composable
 internal fun ProfileImportDialog(container: AppContainer, settings: Settings, text: String, onDismiss: () -> Unit) {
-    val scope = rememberCoroutineScope()
     val parsed = remember(text, settings) {
         runCatching {
             val profile = TeamProfile.parse(text)
@@ -255,10 +254,10 @@ internal fun ProfileImportDialog(container: AppContainer, settings: Settings, te
             if (result != null && changes.isNotEmpty()) {
                 TextButton(onClick = {
                     val profile = result.first
-                    scope.launch {
-                        // Applied to the settings as they are now, in case they changed while the dialog was open.
-                        container.settingsStore.update { current -> runCatching { current.withTeamProfile(profile) }.getOrDefault(current) }
-                    }
+                    // Saved in the store's own scope: this dialog's scope ends with onDismiss, which used
+                    // to cancel the save before it ran. Applied to the settings as they are then, in case
+                    // they changed while the dialog was open.
+                    container.settingsStore.launchUpdate { current -> runCatching { current.withTeamProfile(profile) }.getOrDefault(current) }
                     onDismiss()
                 }) { Text("Apply") }
             }
