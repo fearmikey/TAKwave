@@ -58,7 +58,7 @@
         },
         "gateway": {
           "responsibility": "I/O-free heart of the app: client CoT -> queue -> AX.25 frames, and RF frames -> CoT; optional hideSource (AX.25 source Gateway.HIDDEN_SOURCE = TAKWV-15, real address inside the ciphertext; receive uses the inner address as source everywhere); heard-station table with PLI loss from report-counter gaps; heard alerts and own alerts; RxKind on every RF outcome for statistics; feeds RepeatStore and emits re-sent/relayed frames (TxKind) when the queue is empty; saveState/restoreState for store-and-forward persistence",
-          "files": ["gateway/Gateway.kt", "gateway/CatchUp.kt"]
+          "files": ["gateway/Gateway.kt", "gateway/CatchUp.kt", "gateway/NoteThrottle.kt"]
         },
         "io": {
           "responsibility": "Boundary interfaces (AudioSink, AudioSource, Ptt, FrameTransport with lastAirtimeMs), the transports (soft modem with optional FX.25 transmit; KissStreamTransport: KISS over any byte stream given a function that opens a KissLink, with reconnect, connected flag and de-duplicated onStatus messages; KissTcpTransport is its TCP subclass; P25DataTransport: one AX.25 frame per UDP datagram over PPP or SLIP to a P25 radio's packet data port; connect returns a P25Line (KissLink + description + readBufferSize + openIp factory; P25Line.serial for PPP/SLIP, P25Line.usbNetwork for RNDIS/ECM) so each connect can detect first; onLinkUp reports negotiated addresses; reconnect, ping replies and air-time pacing; config P25DataConfig (destinations, port, DEFAULT_PORT 50125; P25DataConfig.dmr() = DMR pacing 1.2 kbit/s + 500 ms); P25Line.usbNetwork(multicastDelivery) for DMR; the same transport carries the DMR_DATA backend; SerialDataTransport: owns a KissStreamTransport (onRaw hook + sendRaw) for byte-pipe radios; each frame = AX.25 frame + FCS as KISS (SerialEncoding.BINARY) or a `TW1:`+Base64+CRLF line (TEXT), both always decoded; bad FCS dropped (badFrames); onDiagnostic for damaged frames, foreign text lines and rate-limited raw bytes; paced by throughput/key-up (defaults SerialDataProfile DSTAR_SLOW 900 bps / DSTAR_FAST 2800 / NXDN 1800). P25DataTransport.onIgnored reports non-TAKwave datagrams (P25DataTransport.hex); P25DataTransport.onUndelivered reports ICMP errors that quote one of the station's own datagrams (UDP to the configured port), naming the reporter (the radio's cable address or another); send() succeeding only means the radio took the datagram on the cable; P25DataConfig.P25_THROUGHPUT_BPS/P25_KEY_UP_MS), the parser for operator-typed PTT command strings, BleKiss (Bluetooth LE KISS service/characteristic/CCCD UUIDs, MTU payloadSize, split into write-sized pieces) and ByteQueueInputStream (blocking InputStream fed with chunks from callbacks: offer/end/fail/close, bounded, counts dropped)",
@@ -148,14 +148,14 @@
       "app audio/AndroidAudioSink + ptt/SerialPtt -> radio"
     ],
     "radioToClient": [
-      "radio -> app audio/AndroidAudioSource -> SoftModemTransport.receiveLoop",
+      "radio -> app audio/AndroidAudioSource -> SoftModemTransport.receiveLoop (read error: inputProblem -> Status warning + log via onInputStatus, reopenSource retried 1/2/5/10/30 s; DECISIONS 165)",
       "modem/AfskDemodulator (filters, slicers, PLL) -> ax25/HdlcDeframer (unstuff, FCS check) -> FrameListener",
       "(or KissStreamTransport, TCP or Bluetooth -> kiss/KissDecoder -> FrameListener; or P25DataTransport, see p25Data)",
       "RadioEngine.onRfFrame -> Gateway.onRfFrame: Ax25Frame.decode, destination/PID/own-callsign/duplicate checks",
       "codec/PacketCodec.decode [+ PayloadCipher.open] -> LoopGuard.markFromRf -> heard table",
       "cot/CotBuilder (adds <__takwave rx=\"1\"/>) -> net/CotServer.sendToAll -> every TAK client"
     ],
-    "clientRelay": "CotServer -> RadioEngine.onClientEvent -> CotServer.sendToAll(except sender) for every valid non-ping event",
+    "clientRelay": "CotServer -> RadioEngine.onClientEvent -> CotServer.sendToAll(except sender) for every valid non-ping event; ClientOutcome.rejected notes -> gateway/NoteThrottle (1 per reason per 10 s) -> INFO line in the packet log (DECISIONS 164)",
     "storeAndForward": [
       "Own traffic: Gateway.onSent after a queued chat/marker went out -> RepeatStore.onOwnSent (records stations in range)",
       "RF: Gateway.onRfFrame -> codec extension (DecodeResult.Ok.hops, ageS) -> originMs = now - age -> SeenCache.accept (NEW / REPEAT / OUTDATED marker version; only NEW is delivered) -> CotBuilder uses originMs for event time and chat remarks time, stale from now -> RepeatStore.onRf (cancels pending repeat; relay stations hold messages heard from their author) -> RepeatStore.onStationHeard (schedules repeats for stations not covered; direct chats only for the recipient via uidSource)",

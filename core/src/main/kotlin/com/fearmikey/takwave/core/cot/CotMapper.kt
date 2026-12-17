@@ -19,8 +19,8 @@ sealed interface Classified {
     data class Send(val message: TakMessage) : Classified
     /** A `t-x-c-t` keep-alive; answered locally, never transmitted. */
     data object Ping : Classified
-    /** Not eligible for RF. */
-    data class Drop(val reason: String) : Classified
+    /** Not eligible for RF. [rejected] is true when the client meant it for RF but it cannot be sent as it is. */
+    data class Drop(val reason: String, val rejected: Boolean = false) : Classified
 }
 
 /** Decides which client CoT events go over the air and converts them to wire messages. */
@@ -75,7 +75,7 @@ object CotMapper {
     /** An ATAK alert (911, Ring The Bell, In Contact, geo-fence, custom) or its cancellation. */
     private fun emergency(e: CotEvent): Classified {
         val kind = if (e.emergency?.cancel == true) EmergencyKind.CANCEL
-        else EmergencyKind.fromCotType(e.type) ?: return Classified.Drop("alert type '${e.type}' is not carried over RF")
+        else EmergencyKind.fromCotType(e.type) ?: return Classified.Drop("alert type '${e.type}' is not carried over RF", rejected = true)
         // The link names the person in distress; failing that, ATAK's uid convention does.
         val senderUid = e.linkUid?.takeIf { it.isNotEmpty() }
             ?: e.uid.removeSuffix(EmergencyMessage.UID_SUFFIX)
@@ -103,7 +103,7 @@ object CotMapper {
         val roomId = c?.id ?: c?.chatroom
         val text = e.remarks
         if (senderUid.isNullOrEmpty() || messageId.isNullOrEmpty() || roomId.isNullOrEmpty() || text == null) {
-            return Classified.Drop("incomplete GeoChat event")
+            return Classified.Drop("incomplete GeoChat event", rejected = true)
         }
         return Classified.Send(
             ChatMessage(

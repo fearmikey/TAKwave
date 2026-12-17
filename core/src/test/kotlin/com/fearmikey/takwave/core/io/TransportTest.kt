@@ -34,7 +34,11 @@ private class AudioCable : AudioSink, AudioSource {
         while (queue.isNotEmpty() && !aborted) Thread.sleep(1)
     }
 
+    override fun begin() { aborted = false }
+
     override fun abort() { aborted = true }
+
+    override fun close() {}
 
     override fun read(buffer: ShortArray, offset: Int, length: Int): Int {
         // Faster than real time when audio is waiting, a short pause when idle.
@@ -101,6 +105,7 @@ class TransportTest {
     fun pttIsReleasedWhenAudioFails() {
         val ptt = RecordingPtt()
         val failing = object : AudioSink {
+            override fun begin() {}
             override fun write(samples: ShortArray, offset: Int, length: Int) = throw IllegalStateException("audio device lost")
             override fun drain() {}
             override fun abort() {}
@@ -122,6 +127,7 @@ class TransportTest {
         val ptt = RecordingPtt()
         val release = CountDownLatch(1)
         val stuck = object : AudioSink {
+            override fun begin() {}
             override fun write(samples: ShortArray, offset: Int, length: Int) {}
             // Simulates an audio track that never finishes playing.
             override fun drain() { release.await(20, TimeUnit.SECONDS) }
@@ -150,6 +156,128 @@ class TransportTest {
         try {
             assertFalse(t.send(frame(1, size = 200))) // about 1.6 s of audio
             assertEquals(0, ptt.keys.get())
+        } finally {
+            t.close()
+        }
+    }
+
+    @Test
+    fun closeWhileKeyingReleasesThePttAndSendsNothing() {
+        val sink = AudioCable()
+        lateinit var t: SoftModemTransport
+        val writes = AtomicInteger()
+        val counting = object : AudioSink by sink {
+            override fun write(samples: ShortArray, offset: Int, length: Int) {
+                writes.incrementAndGet()
+                sink.write(samples, offset, length)
+            }
+        }
+        // The gateway stops just as the transmitter is keyed (after the transport checked it was running).
+        val ptt = object : Ptt {
+            @Volatile var keyed = false
+            override fun key() { keyed = true; t.close() }
+            override fun unkey() { keyed = false }
+        }
+        t = SoftModemTransport(AudioCable(), counting, ptt, fast)
+        t.start { }
+        assertFalse(t.send(frame(1)))
+        assertFalse("PTT left keyed", ptt.keyed)
+        assertEquals("audio played after close", 0, writes.get())
+        assertEquals("transport is closed", t.lastError)
+    }
+
+    @Test
+    fun sinkIsPreparedBeforeTheTransmitterIsKeyed() {
+        val events = java.util.Collections.synchronizedList(ArrayList<String>())
+        val sink = object : AudioSink {
+            override fun begin() { events.add("begin") }
+            override fun write(samples: ShortArray, offset: Int, length: Int) { events.add("write") }
+            override fun drain() {}
+            override fun abort() { events.add("abort") }
+        }
+        val ptt = object : Ptt {
+            override fun key() { events.add("key") }
+            override fun unkey() { events.add("unkey") }
+        }
+        val t = SoftModemTransport(AudioCable(), sink, ptt, fast)
+        t.start { }
+        try {
+            assertTrue(t.lastError, t.send(frame(1)))
+            assertEquals(listOf("begin", "key", "write", "unkey"), events.toList())
+        } finally {
+            t.close()
+        }
+    }
+
+    /** An audio input that fails after [goodReads] reads, as a USB sound card does when unplugged. */
+    private class FlakyInput(private val goodReads: Int, private val throwing: Boolean) : AudioSource {
+        val reads = AtomicInteger()
+        @Volatile var closed = false
+        override fun read(buffer: ShortArray, offset: Int, length: Int): Int {
+            Thread.sleep(1)
+            if (reads.incrementAndGet() > goodReads) {
+                if (throwing) throw IllegalStateException("device unplugged") else return -1
+            }
+            return length
+        }
+        override fun close() { closed = true }
+    }
+
+    @Test
+    fun failedAudioInputIsReportedAndReopened() {
+        val first = FlakyInput(goodReads = 3, throwing = true)
+        val second = FlakyInput(goodReads = Int.MAX_VALUE, throwing = false)
+        val opens = AtomicInteger()
+        val statuses = LinkedBlockingQueue<Pair<String, Boolean>>()
+        val t = SoftModemTransport(
+            first, AudioCable(), RecordingPtt(), fast,
+            reopenSource = {
+                // The first attempt finds no device yet; the second gets the new one.
+                if (opens.incrementAndGet() == 1) error("no input device") else second
+            },
+            onInputStatus = { message, problem -> statuses.add(message to problem) },
+            inputRetryMs = listOf(10L, 20L),
+        )
+        t.start { }
+        try {
+            val failed = statuses.poll(5, TimeUnit.SECONDS)!!
+            assertTrue(failed.second)
+            assertTrue(failed.first, failed.first.contains("device unplugged"))
+            assertTrue(first.closed)
+            val retry = statuses.poll(5, TimeUnit.SECONDS)!!
+            assertTrue(retry.first, retry.second && retry.first.contains("no input device"))
+            val back = statuses.poll(5, TimeUnit.SECONDS)!!
+            assertFalse(back.first, back.second)
+            assertEquals(null, t.inputProblem)
+            assertEquals(2, opens.get())
+            val before = second.reads.get()
+            Thread.sleep(100)
+            assertTrue("the new input is being read", second.reads.get() > before)
+        } finally {
+            t.close()
+        }
+    }
+
+    @Test
+    fun endedAudioInputWithoutReopenStaysReported() {
+        val input = FlakyInput(goodReads = 2, throwing = false)
+        val statuses = LinkedBlockingQueue<Pair<String, Boolean>>()
+        val quietSink = object : AudioSink {
+            override fun begin() {}
+            override fun write(samples: ShortArray, offset: Int, length: Int) {}
+            override fun drain() {}
+            override fun abort() {}
+        }
+        val t = SoftModemTransport(input, quietSink, RecordingPtt(), fast, onInputStatus = { m, p -> statuses.add(m to p) })
+        t.start { }
+        try {
+            val failed = statuses.poll(5, TimeUnit.SECONDS)!!
+            assertTrue(failed.second)
+            assertNotNull(t.inputProblem)
+            assertEquals(0f, t.inputLevel)
+            // Transmitting still works: a deaf receiver must not hold the channel busy.
+            val sent = t.send(frame(1))
+            assertTrue(t.lastError, sent)
         } finally {
             t.close()
         }
