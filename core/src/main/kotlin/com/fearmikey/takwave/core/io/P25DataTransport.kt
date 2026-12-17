@@ -162,6 +162,8 @@ class P25DataTransport(
     /** True while IP packets can be exchanged with the radio. */
     val connected: Boolean get() = link?.up == true
 
+    override val linkUp: Boolean get() = connected
+
     override val state: RfState get() = RfState.IDLE
     override val inputLevel: Float get() = 0f
 
