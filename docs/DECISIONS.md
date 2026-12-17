@@ -696,6 +696,83 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     callsign (N0CALL) is warned about on Status, in Settings and in the guide but not refused:
     acoustic desk tests use it, and the transmit rules already require a valid callsign.
 
+## Receipts
+
+171. **Receipts are one new message type (5) with two kinds, not acknowledgments of every
+    frame.** Decision 70 rejected acks because they "would cost a frame per recipient per
+    message on a 1200 baud channel". Receipts answer that cost three ways. They exist only where
+    the information is worth air time: an alert (the person in distress needs to know someone
+    heard) and, opt-in, chat. They are per raising or per burst, not per frame: an alert repeated
+    every 30 s for ten minutes (20 copies, about 14 s of air) gets one receipt per hearing station
+    (about 0.6 s each), and up to 16 chat messages share one receipt frame. And they are small: 22
+    bytes for an alert receipt with position and callsign, 4 + 4n for n chat messages, so a
+    40-byte frame (about 0.6 s with TXDELAY) against 0.7 s for the alert itself and 1 to 2 s for a
+    chat message. The type is additive (PROTOCOL.md 8): older receivers drop it as an unknown type,
+    so mixed fleets keep working and only lose the receipts. Receipts are never relayed, repeated
+    or answered (no extension is sent; a receipt with a hop count is dropped; `RepeatStore` never
+    holds one), are sent only for traffic heard on the air with the same protection the station
+    uses (an encrypting station never answers a clear alert with something its author cannot
+    read, nor in clear text), never for the station's own traffic (its local clients' uids are
+    remembered), and only with a callsign like everything else. Duplicate detection now keys on
+    the sending station too: two stations' chat receipts can be byte-for-byte identical, and the
+    old 5-second payload-only check dropped the second one. A multipath or digipeated copy keeps
+    its source, so it is still caught.
+172. **Alert receipts are on by default, once per raising, after 1 to 6 s at random.** Every
+    station that hears an alert answers it, so they must not all key up together the moment the
+    alert ends; the random delay plus carrier sense spreads them out. A station answers a uid again
+    only after hearing the alert canceled and raised again, or after 10 minutes without hearing it
+    (it was out of range and the author learns it is back); the author's 30-second repeats,
+    relayed copies and kind changes get nothing. The receipt carries the station's TAK callsign
+    and position (from its local client), so the author sees "BRAVO (N0BBB) heard your 911 Alert,
+    3.0 km NE" without having heard BRAVO's position reports. The author's alert behavior is
+    unchanged: it repeats until canceled, because a receipt from one station says nothing about
+    the others. **ATAK is told with a GeoChat line** in All Chat Rooms from "TAKwave" (uid
+    `TAKWAVE-RECEIPTS`), placed at the hearing station's position. That is the one thing stock
+    ATAK shows from a TAK server connection without a plugin, with a notification, and it is
+    what TAKwave already builds for every chat heard on the air. Rejected: a chat delivered or
+    read receipt (`b-t-f-d`/`b-t-f-r`; ATAK applies those only to chat lines it has, by message
+    id), another `b-a-*` event (it would raise a second alarm), and a map marker per hearing
+    station (clutter, no notification). Downside: the line sits in All Chat Rooms, and a reply
+    typed there goes on the air like any chat. The notice carries the `__takwave` mark, so a
+    client echoing it back never puts it on the air.
+173. **Receipts name messages by a 4-byte short id**: the first four bytes of the SHA-256 of the
+    alert uid or chat message id. Full ids are 9 to 49 bytes, which would make a 16-message
+    receipt bigger than most chat messages; 2 bytes would collide noticeably (an author holding
+    64 messages would see a stray match about once in a thousand receipts). With 4 bytes a short
+    id from someone else's traffic matches one of an author's 64 tracked messages about once in
+    67 million ids. A collision is harmless and needs no handling beyond documenting it: the
+    author shows one message as confirmed by one station, or does not repeat it to that one
+    station, exactly as if that station had confirmed it. Alert and chat ids are matched only
+    against their own kind. SHA-256 is in every JVM and needs no dependency.
+174. **Chat receipts are opt-in (off by default), batched and rate-limited, and they feed store
+    and forward.** A station with "Confirm chat messages" on answers chat for All Chat Rooms or
+    addressed to one of its own clients (not named group rooms: it cannot know their members),
+    once per message id, and once more only when the author itself sends the message again (hop
+    count 0 with an age, which means the author never heard the first receipt). Receipts wait 8 to
+    12 s after the first is due and go out together, at most 16 ids per frame, one frame per 15 s
+    and 12 per 10 minutes (at most about 11 s of air time per station per 10 minutes, 1.8% of the
+    channel); ids that could not go out within 5 minutes are dropped. The payoff is in store and
+    forward: a station that confirmed a message counts as having it (`RepeatStore.onReceipt`), so
+    hearing it later triggers no re-send, a re-send pending only because it was heard is called
+    off, and relays holding the message skip it too. Today a station that heard a message but was
+    silent for 3 minutes around its transmission (a listener with no TAK client reporting, PLI off
+    or slow, or simply quiet) is re-sent every held message the next time it transmits: 0.85 s for
+    a short chat, up to 2.2 s for a full one, each also using one of the 6 repeats per 10 minutes
+    that stations which really missed it need. With receipts it costs one batched receipt (0.5 s
+    for one message, 0.9 s for 16) instead. Break-even is one prevented re-send per one or two
+    receipts. On a busy net where every station reports its position every minute, receipts
+    prevent nothing (everyone is already covered by presence) and are pure cost, one frame per
+    station per burst; that is why they are off by default. The numbers are computed from frame
+    sizes, not measured on a real channel.
+175. **Delivery is shown to ATAK as a GeoChat delivered receipt (`b-t-f-d`), once per message.**
+    This follows ATAK-CIV's own `GeoChatService`: a `b-t-f-d` event whose uid is the message id;
+    ATAK looks the message up by that id and raises its status to delivered. ATAK keeps one
+    status per message, so only the first station's receipt is passed on; who else received it
+    is on TAKwave's Status screen ("My chat messages") and in the packet log. Not verified with a
+    real ATAK (TODO): ATAK itself sends delivered receipts only for direct messages, so whether
+    it shows the delivered state for an All Chat Rooms message is unknown, and its status order
+    ranks "pending" above "delivered", so a message ATAK still shows as pending may ignore it.
+    ATAK's own `b-t-f-d`/`b-t-f-r` events from a client are still not carried over the air.
 ## Live settings
 
 176. **Settings that are safe to change while running take effect on their next use; the rest

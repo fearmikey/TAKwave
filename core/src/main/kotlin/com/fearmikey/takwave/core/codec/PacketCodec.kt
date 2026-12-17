@@ -31,6 +31,7 @@ object Wire {
     const val TYPE_CHAT = 2
     const val TYPE_MARKER = 3
     const val TYPE_EMERGENCY = 4
+    const val TYPE_RECEIPT = 5
     const val TYPE_MASK = 0x0F
     const val FLAG_ENCRYPTED = 0x80
     /** Bits 6-4 of byte 1 carry the cipher suite of an encrypted packet. */
@@ -73,6 +74,11 @@ object Wire {
 
     /** Emergency flag bit 0: the alert uid is not `<sender uid>-9-1-1` and follows as an Identifier. */
     const val ALERT_LITERAL_UID = 0x01
+
+    /** Receipt byte 0 (PROTOCOL.md 4.6): bits 3-0 the kind, bit 4 a position follows, bit 5 a callsign follows. */
+    const val RECEIPT_KIND_MASK = 0x0F
+    const val RECEIPT_HAS_POSITION = 0x10
+    const val RECEIPT_HAS_CALLSIGN = 0x20
 
     const val UNKNOWN_U16 = 0xFFFF
     const val UNKNOWN_U8 = 0xFF
@@ -191,6 +197,7 @@ class PacketCodec(private val crypto: PayloadCipher? = null) {
             is ChatMessage -> { writeChat(w, message, Wire.MAX_PAYLOAD - 2 - overhead - Wire.EXT_MAX_SIZE); Wire.TYPE_CHAT }
             is MarkerMessage -> { writeMarker(w, message); Wire.TYPE_MARKER }
             is EmergencyMessage -> { writeEmergency(w, message); Wire.TYPE_EMERGENCY }
+            is ReceiptMessage -> { writeReceipt(w, message); Wire.TYPE_RECEIPT }
         }
         if (hops > 0 || ageS != null || seq != null) {
             w.u8(
@@ -270,6 +277,7 @@ class PacketCodec(private val crypto: PayloadCipher? = null) {
             Wire.TYPE_CHAT -> readChat(reader)
             Wire.TYPE_MARKER -> readMarker(reader)
             Wire.TYPE_EMERGENCY -> readEmergency(reader)
+            Wire.TYPE_RECEIPT -> readReceipt(reader)
             else -> return DecodeResult.Error("unknown message type $type")
         }
         // The first byte after the body, when present, is the extension byte. Anything after it is ignored.
@@ -412,6 +420,41 @@ class PacketCodec(private val crypto: PayloadCipher? = null) {
         val lon = readLon(r)
         val hae = r.i16().takeIf { it != Wire.UNKNOWN_HAE }
         return EmergencyMessage(uid, senderUid, kind, callsign, text, lat, lon, hae)
+    }
+
+    // ---- Receipt ----
+
+    private fun writeReceipt(w: ByteWriter, m: ReceiptMessage) {
+        require(m.ids.size in 1..ReceiptMessage.MAX_IDS) { "a receipt carries 1 to ${ReceiptMessage.MAX_IDS} ids" }
+        val callsign = m.callsign?.takeIf { it.isNotEmpty() }
+        w.u8(
+            m.kind.code or
+                (if (m.hasPosition) Wire.RECEIPT_HAS_POSITION else 0) or
+                (if (callsign != null) Wire.RECEIPT_HAS_CALLSIGN else 0),
+        )
+        w.u8(m.ids.size)
+        for (id in m.ids) w.i32(id)
+        if (m.hasPosition) {
+            w.i32(m.latE7!!)
+            w.i32(m.lonE7!!)
+        }
+        if (callsign != null) w.string(callsign, Wire.MAX_CALLSIGN)
+    }
+
+    private fun readReceipt(r: ByteReader): ReceiptMessage {
+        val b0 = r.u8()
+        val kind = ReceiptKind.fromCode(b0 and Wire.RECEIPT_KIND_MASK) ?: throw CodecException("unknown receipt kind ${b0 and Wire.RECEIPT_KIND_MASK}")
+        val n = r.u8()
+        if (n < 1 || n > ReceiptMessage.MAX_IDS) throw CodecException("receipt with $n ids")
+        val ids = List(n) { r.i32() }
+        var lat: Int? = null
+        var lon: Int? = null
+        if (b0 and Wire.RECEIPT_HAS_POSITION != 0) {
+            lat = readLat(r)
+            lon = readLon(r)
+        }
+        val callsign = if (b0 and Wire.RECEIPT_HAS_CALLSIGN != 0) r.string(Wire.MAX_CALLSIGN) else null
+        return ReceiptMessage(kind, ids, callsign, lat, lon)
     }
 
     // ---- Shared field encodings ----

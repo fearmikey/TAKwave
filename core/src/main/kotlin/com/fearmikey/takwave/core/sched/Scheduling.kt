@@ -5,6 +5,8 @@ import com.fearmikey.takwave.core.codec.ChatMessage
 import com.fearmikey.takwave.core.codec.EmergencyMessage
 import com.fearmikey.takwave.core.codec.MarkerMessage
 import com.fearmikey.takwave.core.codec.PliMessage
+import com.fearmikey.takwave.core.codec.ReceiptKind
+import com.fearmikey.takwave.core.codec.ReceiptMessage
 import com.fearmikey.takwave.core.codec.TakMessage
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -149,7 +151,10 @@ class TxQueue(private val maxSize: Int = 32, private val maxAgeMs: Long = 120_00
         @Synchronized get() = entries.size
 
     private fun priority(m: TakMessage): Int = when (m) {
-        is EmergencyMessage -> 3
+        is EmergencyMessage -> 4
+        // Telling an author that their alert was heard comes right after alerts themselves;
+        // a chat receipt is as urgent as chat.
+        is ReceiptMessage -> if (m.kind == ReceiptKind.ALERT_HEARD) 3 else 2
         is ChatMessage -> 2
         is MarkerMessage -> 1
         is PliMessage -> 0
@@ -240,6 +245,7 @@ class LoopGuard(private val ttlMs: Long = 10 * 60 * 1000L, private val maxEntrie
         is ChatMessage -> "C:${m.key}"
         is MarkerMessage -> "M:${m.key}"
         is EmergencyMessage -> "E:${m.key}"
+        is ReceiptMessage -> "R:${m.key}"
     }
 
     @Synchronized

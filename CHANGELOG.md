@@ -9,6 +9,19 @@ All notable changes to TAKwave are recorded here. The format follows
 
 ### Added
 
+- **Alert receipts: the person who raised an alert sees who heard it.** When TAKwave hears
+  another station's emergency alert (911, Ring The Bell, In Contact...), it sends one short
+  receipt a few seconds later with your ATAK callsign and position. The author's Status alert
+  card lists who heard it, the packet log says "BRAVO (N0BBB) heard your 911 Alert, 3.0 km NE",
+  and ATAK shows the same line in All Chat Rooms from "TAKwave". On by default ("Confirm alerts
+  I hear" under Settings > Channel > Receipts). The alert itself still repeats until canceled.
+- **Chat delivery receipts (opt-in).** With "Confirm chat messages" on, stations confirm chat for
+  All Chat Rooms or addressed to them, several messages per receipt. The sender sees who received
+  each message under "My chat messages" on Status and in the log, ATAK is sent a delivered
+  receipt for the message, and store and forward stops re-sending a message to stations that
+  confirmed it. Off by default because every receipt costs air time.
+- **Over-air: new message type 5 (Receipt).** Additive, no protocol version change: older TAKwave
+  versions ignore receipts. See docs/PROTOCOL.md 4.6.
 - **Most settings take effect without restarting the gateway.** Position report timing, store
   and forward, TXDELAY, TXTAIL, TX audio level, TX timeout, channel access, FX.25 and time slots
   now apply from the next report, repeat or transmission while the gateway runs; a transmission

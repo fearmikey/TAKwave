@@ -12,12 +12,14 @@ import com.fearmikey.takwave.audio.AudioDevices
 import com.fearmikey.takwave.core.codec.PacketCodec
 import com.fearmikey.takwave.core.codec.PayloadCipher
 import com.fearmikey.takwave.core.codec.PliMessage
+import com.fearmikey.takwave.core.codec.ReceiptMessage
 import com.fearmikey.takwave.core.codec.Role
 import com.fearmikey.takwave.core.codec.Team
 import com.fearmikey.takwave.core.gateway.Gateway
 import com.fearmikey.takwave.core.gateway.NoteThrottle
 import com.fearmikey.takwave.core.gateway.RxKind
 import com.fearmikey.takwave.core.gateway.TxKind
+import com.fearmikey.takwave.core.sched.ReceiptConfig
 import com.fearmikey.takwave.core.gateway.summary
 import com.fearmikey.takwave.core.io.FrameTransport
 import com.fearmikey.takwave.core.io.KissLink
@@ -210,6 +212,7 @@ class RadioEngine(
                 pliConfig = builtWith.pliConfig(),
                 repeatConfig = builtWith.repeatConfig(),
                 hideSource = hideSource,
+                receiptConfig = ReceiptConfig(alerts = settings.alertReceipts, chat = settings.chatReceipts),
             )
             gateway = gw
             restoreState(gw)
@@ -692,6 +695,15 @@ class RadioEngine(
             }
             log.add(LogKind.RX, "${outcome.source}: ${outcome.message!!.summary()}$lock$via$age", hex, frame.size)
             server?.sendToAll(outcome.xml!!)
+        } else if (outcome.message is ReceiptMessage && outcome.kind != RxKind.INVALID) {
+            // A receipt: for this station's own alert or chat, say who confirmed what, here and in ATAK.
+            val lock = if (outcome.encrypted) " [encrypted]" else ""
+            val note = outcome.note?.let { " ($it)" } ?: ""
+            log.add(LogKind.RX, "${outcome.source}: ${outcome.message!!.summary()}$lock$note", hex, frame.size)
+            for (n in outcome.notices) {
+                info(n.text)
+                n.xml?.let { server?.sendToAll(it) }
+            }
         } else {
             log.add(LogKind.RX, "${outcome.source ?: "?"}: dropped (${outcome.note})", hex, frame.size)
         }
@@ -857,6 +869,11 @@ class RadioEngine(
             warnings = synchronized(warnings) { warnings.toList() } + listOfNotNull(softModem?.inputProblem),
             ownAlerts = gw?.ownAlerts() ?: emptyList(),
             heardAlerts = gw?.heardAlerts() ?: emptyList(),
+            alertHeardBy = gw?.alertHeardBy() ?: emptyMap(),
+            // Own chat messages and who confirmed them, while chat receipts are on or someone confirmed one.
+            chatDeliveries = gw?.chatDeliveries()
+                ?.takeIf { list -> settings.chatReceipts || list.any { it.deliveredTo.isNotEmpty() } }
+                ?.take(STATUS_CHATS) ?: emptyList(),
             health = stats.snapshot(),
             settings = settings,
         )
@@ -1051,6 +1068,8 @@ class RadioEngine(
     private companion object {
         const val TAG = "TAKwave"
         const val IDLE_POLL_MS = 100L
+        /** Own chat messages listed with their receipts on the Status screen. */
+        const val STATUS_CHATS = 5
 
         /** Pause after a failed send before the next try, so a failing link is not hammered. */
         const val TX_RETRY_MS = 2_000L

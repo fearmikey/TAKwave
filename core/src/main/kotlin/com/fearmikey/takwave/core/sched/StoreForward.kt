@@ -6,7 +6,7 @@ import com.fearmikey.takwave.core.codec.DecodeResult
 import com.fearmikey.takwave.core.codec.EmergencyMessage
 import com.fearmikey.takwave.core.codec.MarkerMessage
 import com.fearmikey.takwave.core.codec.PacketCodec
-import com.fearmikey.takwave.core.codec.PliMessage
+import com.fearmikey.takwave.core.codec.ReceiptMessage
 import com.fearmikey.takwave.core.codec.TakMessage
 import com.fearmikey.takwave.core.codec.Wire
 import java.io.DataInput
@@ -40,7 +40,8 @@ private fun repeatKey(m: TakMessage): String? = when (m) {
     is ChatMessage -> "C:${m.key}"
     is MarkerMessage -> "M:${m.key}"
     is EmergencyMessage -> "E:${m.key}"
-    is PliMessage -> null
+    // Position reports and receipts are never held, repeated or relayed.
+    else -> null
 }
 
 /** Order in which due repeats go out: alerts, then chat, then markers. */
@@ -194,6 +195,8 @@ class RepeatStore(config: RepeatConfig = RepeatConfig(), private val random: jav
         var repeats = 0
         var lastSentMs: Long? = null
         var dueAtMs: Long? = null
+        /** Stations not covered whose arrival made the pending repeat due. Not saved. */
+        val dueFor = HashSet<String>()
     }
 
     private val entries = LinkedHashMap<String, Entry>()
@@ -288,12 +291,44 @@ class RepeatStore(config: RepeatConfig = RepeatConfig(), private val random: jav
      */
     fun onStationHeard(source: String, nowMs: Long, targetOf: (TakMessage) -> String?) {
         for (e in entries.values) {
-            if (e.dueAtMs != null || source in e.covered) continue
+            if (source in e.covered) continue
             val target = targetOf(e.message)
             if (target != null && target != source) continue
+            if (e.dueAtMs != null) {
+                e.dueFor.add(source)
+                continue
+            }
             val delay = if (e.relayed) RELAY_DELAY_MS + random.nextInt(RELAY_JITTER_MS) else OWN_DELAY_MS + random.nextInt(OWN_JITTER_MS)
             e.dueAtMs = maxOf(nowMs + delay, (e.lastSentMs ?: 0L) + config.minGapMs)
+            e.dueFor.clear()
+            e.dueFor.add(source)
         }
+    }
+
+    /**
+     * Station [from] confirmed with a receipt that it has the held messages whose short ids
+     * ([ReceiptMessage.shortId] of the chat message id or alert uid) are [shortIds]: it counts as
+     * covered, so its arrival never triggers a repeat of them, and a repeat that is pending only
+     * because [from] was heard is called off. [chat] selects chat messages, otherwise alerts.
+     * Returns how many held messages it applied to.
+     */
+    fun onReceipt(shortIds: Collection<Int>, chat: Boolean, from: String): Int {
+        val ids = shortIds.toHashSet()
+        var n = 0
+        for (e in entries.values) {
+            val id = when (val m = e.message) {
+                is ChatMessage -> if (chat) m.messageId else continue
+                is EmergencyMessage -> if (!chat) m.uid else continue
+                else -> continue
+            }
+            if (ReceiptMessage.shortId(id) !in ids) continue
+            n++
+            e.covered.add(from)
+            // Called off only when every station the repeat was for has confirmed; a pending
+            // repeat restored from storage (who it was for unknown) is left alone.
+            if (e.dueAtMs != null && e.dueFor.remove(from) && e.dueFor.isEmpty()) e.dueAtMs = null
+        }
+        return n
     }
 
     /** Returns the next held message to transmit and records the transmission, or null. Alerts go first, then chat, then markers. */

@@ -546,6 +546,19 @@ private fun ChannelPage(settings: Settings, status: RadioStatus, update: ((Setti
                 )
             }
         }
+
+        Section("Receipts", info = HelpText.RECEIPTS) {
+            SwitchSetting(
+                "Confirm alerts I hear",
+                "Send one short receipt when you hear another station's emergency alert, so its sender knows who heard it.",
+                settings.alertReceipts,
+            ) { v -> update { it.copy(alertReceipts = v) } }
+            SwitchSetting(
+                "Confirm chat messages",
+                "Send a receipt for chat to everyone or to you. Several messages share one receipt. Uses some air time.",
+                settings.chatReceipts,
+            ) { v -> update { it.copy(chatReceipts = v) } }
+        }
     }
 }
 
