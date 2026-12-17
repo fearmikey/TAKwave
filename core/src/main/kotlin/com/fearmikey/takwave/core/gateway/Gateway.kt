@@ -172,9 +172,9 @@ class Gateway(
     /** The station's own AX.25 address. Null means "not configured": nothing is ever queued for RF. */
     private val source: Ax25Address?,
     private val codec: PacketCodec = PacketCodec(),
-    private val pliConfig: PliConfig = PliConfig(),
+    pliConfig: PliConfig = PliConfig(),
     queueSize: Int = 32,
-    private val repeatConfig: RepeatConfig = RepeatConfig(),
+    repeatConfig: RepeatConfig = RepeatConfig(),
     random: java.util.Random = java.util.Random(),
     emergencyConfig: EmergencyConfig = EmergencyConfig(),
     /**
@@ -188,6 +188,10 @@ class Gateway(
     init {
         require(!hideSource || codec.encrypts) { "hiding the callsign needs encryption" }
     }
+
+    /** Both can change while running, with [reconfigure]. */
+    @Volatile private var pliConfig = pliConfig
+    @Volatile private var repeatConfig = repeatConfig
 
     private val scheduler = PliScheduler(pliConfig)
     private val beacon = EmergencyBeacon(emergencyConfig)
@@ -271,6 +275,19 @@ class Gateway(
         // Remember our own traffic, so a relayed copy of it is not delivered back to the clients.
         if (ok) seen.accept(message, originMs = now, nowMs = now)
         return ClientOutcome(relay = true, acceptedForRf = ok, note = if (ok) null else "transmit queue full", rejected = !ok)
+    }
+
+    /**
+     * Applies new position report and store-and-forward settings while running (DECISIONS 176):
+     * the next PLI decision and the next repeat use them. Returns how many held messages the new
+     * store-and-forward settings dropped.
+     */
+    @Synchronized
+    fun reconfigure(pli: PliConfig, repeat: RepeatConfig): Int {
+        pliConfig = pli
+        repeatConfig = repeat
+        scheduler.config = pli
+        return repeats.reconfigure(repeat, clock.nowMs())
     }
 
     private fun rememberLocal(uid: String) {

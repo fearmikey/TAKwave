@@ -8,6 +8,7 @@ import com.fearmikey.takwave.core.gateway.HeardAlert
 import com.fearmikey.takwave.core.gateway.HeardStation
 import com.fearmikey.takwave.core.io.RfState
 import com.fearmikey.takwave.core.stats.ChannelHealth
+import com.fearmikey.takwave.data.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +58,12 @@ data class RadioStatus(
     val chatDeliveries: List<ChatDelivery> = emptyList(),
     /** Channel statistics over the last 10 minutes; null while stopped. */
     val health: ChannelHealth? = null,
+    /**
+     * The settings the running gateway uses: what it started with plus the changes applied
+     * without a restart. Compared with the stored settings to tell what still needs a restart.
+     * Null while stopped.
+     */
+    val settings: Settings? = null,
 )
 
 enum class LogKind { RX, TX, INFO, ERROR }

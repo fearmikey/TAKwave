@@ -22,10 +22,15 @@ All notable changes to TAKwave are recorded here. The format follows
   confirmed it. Off by default because every receipt costs air time.
 - **Over-air: new message type 5 (Receipt).** Additive, no protocol version change: older TAKwave
   versions ignore receipts. See docs/PROTOCOL.md 4.6.
+- **Most settings take effect without restarting the gateway.** Position report timing, store
+  and forward, TXDELAY, TXTAIL, TX audio level, TX timeout, channel access, FX.25 and time slots
+  now apply from the next report, repeat or transmission while the gateway runs; a transmission
+  already on the air finishes with the old values. The log lists what was applied. Settings
+  shows "Restart to apply" with a "Restart gateway now" button only when a change needs a
+  restart (radio, devices, TAK port, callsign, encryption), and names those changes.
 - **TX audio level and TXDELAY on the Calibrate screen.** Set the level with a slider right
-  under the test tone buttons instead of going back to Settings. While the gateway runs, a
-  "Restart gateway now" button appears after a change, since the gateway reads the level when
-  it starts.
+  under the test tone buttons instead of going back to Settings. The next tone uses the new
+  level at once, and the log line of each tone shows the level it was sent at.
 - **Status shows where LAN clients connect.** With "Allow LAN clients" on, the ATAK connection
   card lists this phone's network addresses (for example 192.168.43.1:8099) instead of 0.0.0.0.
 - **A warning for placeholder callsigns.** N0CALL (and NOCALL, MYCALL) is flagged on Status, in
@@ -75,6 +80,7 @@ All notable changes to TAKwave are recorded here. The format follows
 - **"Send test PLI" no longer puts a marker off West Africa.** Without a known position it was
   sent as 0,0 and showed on every teammate's map; it is now refused with a message until ATAK
   has reported a position.
+  The Calibrate screen no longer says it is sent at 0,0 without a position.
 - **Time slot line says when the slot came from the callsign** also when the slot number set
   by hand is larger than the number of slots.
 - **The transmitter is never keyed after the gateway stops, and a stop or TX timeout during

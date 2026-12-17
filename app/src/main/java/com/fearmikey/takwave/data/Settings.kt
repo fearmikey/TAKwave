@@ -125,7 +125,10 @@ enum class TimeSource(val label: String) {
     GNSS("GNSS (GPS) time"),
 }
 
-/** Every user setting, with the defaults from the build spec. Read once when the service starts. */
+/**
+ * Every user setting, with the defaults from the build spec. Read when the service starts; the ones a
+ * running gateway applies at once are listed in LiveSettings.kt.
+ */
 data class Settings(
     val callsign: String = "",
     val ssid: Int = 0,
