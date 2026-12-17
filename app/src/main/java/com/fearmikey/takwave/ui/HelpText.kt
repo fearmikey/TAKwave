@@ -370,6 +370,13 @@ object HelpText {
             "reader and paste the text into TAKwave), as a file, or as text. TAKwave always shows what would " +
             "change and asks before applying a profile."
 
+    const val TEAM_PROFILE_SCAN =
+        "Scan QR code opens the camera to read a profile from the other phone's Share my setup screen. " +
+            "TAKwave asks for camera access the first time; the camera runs only while the scanner is open, " +
+            "and frames are read on this phone and never saved. A scanned profile is shown for review like a " +
+            "pasted one. A QR code that is not a TAKwave profile is reported and ignored. If camera access was " +
+            "denied, allow it under Android settings > Apps > TAKwave > Permissions, or use Paste or Load from file."
+
     const val CHANNEL_HEALTH =
         "How busy the radio channel has been over the last 10 minutes.\n\n" +
             "Channel busy is the share of time a packet was being received. Above about half, packets start to " +

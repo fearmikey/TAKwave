@@ -8,6 +8,13 @@
     <uses-feature
         android:name="android.hardware.microphone"
         android:required="false" />
+    <!-- Only the optional team profile QR scanner uses a camera; phones without one still install. -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.autofocus"
+        android:required="false" />
 
     <uses-feature
         android:name="android.hardware.bluetooth"
@@ -32,6 +39,11 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- The soft modem listens to the radio through an audio input. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!--
+        Scanning a team profile QR code in Settings. Asked for only when "Scan QR code" is tapped;
+        frames are decoded on the phone and never stored. See ui/QrScanner.kt.
+    -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- Only for the local TAK server socket and an optional KISS TCP link to a TNC. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

@@ -9,6 +9,13 @@ All notable changes to TAKwave are recorded here. The format follows
 
 ### Added
 
+- **Scan team profile QR codes inside TAKwave.** Settings > Station & TAK > Team profile has a
+  "Scan QR code" button next to Load from file and Paste. It asks for camera access only when
+  tapped, explains why first, and says how to turn it back on in Android settings if it was
+  denied. A scanned profile goes to the same review dialog as a pasted one; a QR code that is
+  not a TAKwave profile is reported and ignored. The code is read on the phone with ZXing and
+  CameraX (both open source); frames are never stored. Phones without a camera still install
+  the app and simply don't show the button.
 - **After-action export.** "Export session" under the Heard list on Status (and Export on the
   Log screen) writes the stations heard since the gateway last started, with their position
   tracks and times, as GPX or KML (opens in ATAK and Google Earth), and the packet log as CSV.

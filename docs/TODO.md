@@ -109,6 +109,9 @@ has been run end to end.
 - [ ] FX.25 against Dire Wolf in both directions (Dire Wolf `FX25TX` on, and decoding TAKwave's
       FX.25). The code follows Dire Wolf's source and the tests show it repairs damaged frames,
       but no frame has crossed between the two yet.
+- [ ] The in-app QR scanner (Settings > Team profile > Scan QR code) with a real phone camera:
+      the emulator's camera shows black frames, so only the permission flow, the preview
+      screen and the decoder's unit tests have run. Check focus and speed on a screen-shown code.
 - [ ] Team profile links: which camera and QR apps open a `takwave://` link directly (some only
       show the text; Paste covers that), and the confirmation dialog on Android 10 and 14.
 - [ ] Catch-up on connect with a real ATAK: that positions, markers and alerts heard before
@@ -173,7 +176,6 @@ has been run end to end.
       packets are never relayed again, and digipeater paths are never used.
 - [x] **Alert acknowledgment**: alert receipts, on by default (PROTOCOL.md 4.6, DECISIONS 172).
       The author still repeats its alert until it is canceled.
-- [ ] **Scanning profile QR codes inside TAKwave.** Left to the camera app or a QR reader.
 - [ ] **Shapes, routes, files, custom icon sets.** Only points are carried. Markers that use
       a custom icon set arrive with the default icon for their type.
 - [ ] **Direct-message filtering.** A direct GeoChat is delivered to every local TAK client;
