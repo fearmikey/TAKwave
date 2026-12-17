@@ -53,7 +53,9 @@ import com.fearmikey.takwave.data.restartChangesFrom
 import com.fearmikey.takwave.data.profileChanges
 import com.fearmikey.takwave.data.toTeamProfile
 import com.fearmikey.takwave.data.withTeamProfile
+import com.fearmikey.takwave.core.qr.ScanResult
 import com.fearmikey.takwave.net.Sharing
+import com.fearmikey.takwave.nfc.NfcSupport
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -87,7 +89,7 @@ internal fun TeamProfileSection(container: AppContainer, settings: Settings) {
         }
     }
 
-    Section("Team profile", info = HelpText.TEAM_PROFILE + "\n\n" + HelpText.TEAM_PROFILE_SCAN) {
+    Section("Team profile", info = HelpText.TEAM_PROFILE + "\n\n" + HelpText.TEAM_PROFILE_SCAN + "\n\n" + HelpText.TEAM_PROFILE_NFC) {
         Text(
             "Share the settings your team has to agree on, or load a teammate's. Keys and passphrases are never included.",
             style = MaterialTheme.typography.bodySmall,
@@ -121,6 +123,13 @@ internal fun TeamProfileSection(container: AppContainer, settings: Settings) {
                 }
             }) { Text("Paste") }
         }
+        if (remember { NfcSupport.canRead(context) }) {
+            Text(
+                "Or, with NFC on, hold a phone that shares its setup by NFC (or a TAKwave NFC tag) against this one while this page is open.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         message?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = WarnAmber) }
         if (cameraDenied) {
             Text(
@@ -138,6 +147,17 @@ internal fun TeamProfileSection(container: AppContainer, settings: Settings) {
         }
     }
     if (sharing) ProfileShareDialog(settings) { sharing = false }
+    // Reading a phone that shares by NFC, or a tag. Off while sharing: reader mode stops this phone acting as a tag.
+    NfcReaderEffect(active = !sharing && !scanning) { link ->
+        when (val r = ScanResult.of(link ?: "")) {
+            // The same review and confirmation as a pasted link; nothing is applied from here.
+            is ScanResult.Profile -> {
+                message = null
+                container.pendingProfile.value = r.link.take(TeamProfile.MAX_LENGTH + 1)
+            }
+            is ScanResult.NotTakwave -> message = "That NFC tag or phone did not have a TAKwave team profile."
+        }
+    }
     if (cameraRationale) {
         AlertDialog(
             onDismissRequest = { cameraRationale = false },
@@ -178,6 +198,8 @@ private fun ProfileShareDialog(settings: Settings, onDismiss: () -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var assignText by rememberSaveable { mutableStateOf("") }
     var copied by remember { mutableStateOf(false) }
+    var nfc by rememberSaveable { mutableStateOf(false) }
+    val canShareNfc = remember { NfcSupport.canShare(context) }
     val assignments = remember(assignText, settings.slotCount) {
         runCatching { TeamProfile.parseAssignments(assignText, settings.slotCount) }
     }
@@ -219,6 +241,9 @@ private fun ProfileShareDialog(settings: Settings, onDismiss: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 4.dp),
                     )
+                    if (canShareNfc) {
+                        OutlinedButton(onClick = { nfc = true }, modifier = Modifier.padding(top = 6.dp)) { Text("Share by NFC") }
+                    }
                 }
                 if (settings.encryption != EncryptionMode.OFF) {
                     Text(
@@ -248,6 +273,8 @@ private fun ProfileShareDialog(settings: Settings, onDismiss: () -> Unit) {
             }
         },
     )
+    val nfcLink = link
+    if (nfc && nfcLink != null) NfcShareDialog(nfcLink, settings.encryption) { nfc = false }
 }
 
 /**

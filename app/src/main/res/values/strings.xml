@@ -7,4 +7,5 @@
     <string name="notification_stop">Stop</string>
     <string name="alert_channel">Emergency alerts heard</string>
     <string name="alert_channel_description">An emergency alert (911, Ring The Bell, In Contact) heard on the radio from another station</string>
+    <string name="nfc_service_description">TAKwave team profile sharing</string>
 </resources>

@@ -9,6 +9,13 @@ All notable changes to TAKwave are recorded here. The format follows
 
 ### Added
 
+- **Share team profiles by NFC.** In Share my setup, "Share by NFC" makes the phone act as an
+  NFC tag holding just that profile while the window is open; hold the other phone against it
+  and the profile opens there for review (Android Beam no longer exists, so this uses card
+  emulation). The Team profile settings page reads such a phone, or an NFC tag, while it is open,
+  and "Write to a tag" puts the profile on a blank NFC sticker. A profile that arrives by NFC
+  goes through the same review as a pasted one; nothing is applied without Apply. Shown only on
+  phones with NFC.
 - **Scan team profile QR codes inside TAKwave.** Settings > Station & TAK > Team profile has a
   "Scan QR code" button next to Load from file and Paste. It asks for camera access only when
   tapped, explains why first, and says how to turn it back on in Android settings if it was

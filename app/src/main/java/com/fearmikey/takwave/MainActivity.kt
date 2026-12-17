@@ -115,7 +115,8 @@ class MainActivity : ComponentActivity() {
      * applies nothing until the operator confirms. Nothing else in the intent is used.
      */
     private fun handleProfileLink(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_VIEW) return
+        // ACTION_NDEF_DISCOVERED: a tag or a phone sharing by NFC; Android puts the URI record in data.
+        if (intent?.action != Intent.ACTION_VIEW && intent?.action != android.nfc.NfcAdapter.ACTION_NDEF_DISCOVERED) return
         val data = intent.data ?: return
         if (!data.scheme.equals(TeamProfile.SCHEME, ignoreCase = true) || !data.host.equals(TeamProfile.HOST, ignoreCase = true)) return
         container.pendingProfile.value = data.toString().take(TeamProfile.MAX_LENGTH + 1)

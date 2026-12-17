@@ -718,6 +718,37 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     any other content shows "not a TAKwave team profile" with a short printable preview and
     scanning goes on. The preview is a TextureView (`COMPATIBLE`): inside a Compose dialog a
     SurfaceView's hole is painted over by the dialog's background.
+
+## Team profiles by NFC
+
+183. **Phone to phone by Host Card Emulation, as an NFC Forum Type 4 Tag.** Android Beam (NFC
+    peer to peer) was removed in Android 10, so the sharing phone emulates a read-only Type 4
+    Tag (NDEF application AID D2760000850101, CC file E103, NDEF file E104) holding one NDEF
+    URI record: the profile's takwave:// link. Any NFC phone reads that like a sticker, with no
+    TAKwave-specific protocol. The APDU state machine and a reader that runs the same exchange
+    (`core/nfc/NfcType4.kt`) are pure and unit-tested end to end with APDU byte arrays,
+    including order checks, bounds on offsets and lengths, refused writes and an NLEN that
+    claims more than the CC allows. The owner approved the NFC permission and the optional
+    `android.hardware.nfc` / `android.hardware.nfc.hce` features (`required="false"`).
+184. **The phone answers NFC readers only while Share by NFC is open and visible, and only with
+    that profile.** `ProfileHceService` is `android:enabled="false"` in the manifest; opening
+    the share window builds the tag for the profile shown and enables the component, and
+    closing it, leaving the app (the activity pausing) or switching to "Write to a tag"
+    clears the tag and disables it again. The app also disables it at every process start, so
+    a share open when the process died answers no reader after the next start; until then a
+    reader that wakes the service gets "file not found", since no tag is set. The AID group is
+    in the "other" category, so it never takes over payment routing. A profile never contains
+    keys (TeamProfile has no field for them); the share window repeats the QR dialog's note
+    that the encryption mode is included without keys.
+185. **Receiving by NFC uses the same review as Paste, through two doors.** An
+    `NDEF_DISCOVERED` filter for `takwave://profile` lets Android's own tag dispatch open TAKwave
+    with the link (reader on its home screen); the link goes through the same handler as a
+    `VIEW` link. While Settings > Station & TAK is open, NFC reader mode is on, so the tap is
+    not lost to another app; it reads the tag as Ndef, or as IsoDep with the Type 4 reader
+    when Android offers only that. Reader mode is off while Share my setup is open, because it
+    stops the phone from acting as a tag. "Write to a tag" writes the same single URI record
+    (checking the tag's size and that it is writable) for teams that prefer a sticker. All three
+    paths set `AppContainer.pendingProfile`; nothing is applied without Apply.
 ## After-action export
 
 179. **The export records its own bounded session history instead of reading the gateway.**

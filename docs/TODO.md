@@ -112,6 +112,9 @@ has been run end to end.
 - [ ] The in-app QR scanner (Settings > Team profile > Scan QR code) with a real phone camera:
       the emulator's camera shows black frames, so only the permission flow, the preview
       screen and the decoder's unit tests have run. Check focus and speed on a screen-shown code.
+- [ ] Team profiles by NFC between two real phones (card emulation on one, reading on the other,
+      also with the reader on its home screen) and writing an NTAG213/215 sticker. The emulator
+      has no NFC; the Type 4 Tag exchange is unit-tested with a simulated reader.
 - [ ] Team profile links: which camera and QR apps open a `takwave://` link directly (some only
       show the text; Paste covers that), and the confirmation dialog on Android 10 and 14.
 - [ ] Catch-up on connect with a real ATAK: that positions, markers and alerts heard before
