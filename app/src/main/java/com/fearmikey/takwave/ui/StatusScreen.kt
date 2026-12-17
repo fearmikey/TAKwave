@@ -86,6 +86,11 @@ fun StatusScreen(container: AppContainer, settings: Settings, status: RadioStatu
     }
 
     fun startService() {
+        // Checked here because the service would start with them as they are.
+        settings.startProblem?.let {
+            message = it
+            return
+        }
         val needed = buildList {
             if (settings.backend == ModemBackend.SOFT && !granted(context, Manifest.permission.RECORD_AUDIO)) {
                 add(Manifest.permission.RECORD_AUDIO)

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -40,6 +41,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +55,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -64,6 +69,8 @@ import com.fearmikey.takwave.audio.AudioDeviceOption
 import com.fearmikey.takwave.audio.AudioDevices
 import com.fearmikey.takwave.core.ax25.Ax25Address
 import com.fearmikey.takwave.core.gateway.Gateway
+import com.fearmikey.takwave.core.settings.FieldSync
+import com.fearmikey.takwave.core.settings.IntField
 import com.fearmikey.takwave.data.CipherChoice
 import com.fearmikey.takwave.data.EncryptionMode
 import com.fearmikey.takwave.data.Fx25Mode
@@ -102,7 +109,7 @@ enum class SettingsPage(val title: String) {
 @Composable
 fun SettingsScreen(container: AppContainer, settings: Settings, status: RadioStatus, onOpen: (SettingsPage) -> Unit) {
     val scope = rememberCoroutineScope()
-    SettingsColumn(status) {
+    SettingsColumn(status, settings.startProblem) {
         for (page in SettingsPage.entries) {
             val (summary, attention) = page.summary(settings)
             CategoryRow(page.title, summary, attention) { onOpen(page) }
@@ -134,10 +141,8 @@ fun SettingsPageScreen(
     onCalibrate: () -> Unit,
     onRadioGuide: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    val update: ((Settings) -> Settings) -> Unit = { transform ->
-        scope.launch { container.settingsStore.update(transform) }
-    }
+    // Saved outside this page's scope, so a value committed as the page closes is not lost.
+    val update: ((Settings) -> Settings) -> Unit = { transform -> container.settingsStore.launchUpdate(transform) }
     when (page) {
         SettingsPage.STATION -> StationPage(container, settings, status, update)
         SettingsPage.RADIO -> RadioPage(settings, status, onCalibrate, onRadioGuide, update)
@@ -186,7 +191,7 @@ private fun SettingsPage.summary(s: Settings): Pair<String, Boolean> = when (thi
 
 /** Scrolling column for the Settings screens, with the restart prompt on top while the gateway runs. */
 @Composable
-private fun SettingsColumn(status: RadioStatus, content: @Composable ColumnScope.() -> Unit) {
+private fun SettingsColumn(status: RadioStatus, startProblem: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val context = LocalContext.current
     val scroll = rememberScrollState()
     Column(
@@ -199,8 +204,9 @@ private fun SettingsColumn(status: RadioStatus, content: @Composable ColumnScope
         if (status.running) {
             Section("Service is running") {
                 Text("Changes take effect the next time the gateway starts.", style = MaterialTheme.typography.bodyMedium)
+                startProblem?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = WarnAmber, modifier = Modifier.padding(top = 4.dp)) }
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = { TakwaveService.restart(context) }) { Text("Restart gateway now") }
+                Button(enabled = startProblem == null, onClick = { TakwaveService.restart(context) }) { Text("Restart gateway now") }
             }
         }
         content()
@@ -233,7 +239,7 @@ private fun CategoryRow(title: String, summary: String, attention: Boolean, onCl
 
 @Composable
 private fun StationPage(container: AppContainer, settings: Settings, status: RadioStatus, update: ((Settings) -> Settings) -> Unit) {
-    SettingsColumn(status) {
+    SettingsColumn(status, settings.startProblem) {
         Section("Station", info = HelpText.CALLSIGN) {
             TextSetting(
                 label = "Callsign (required)",
@@ -289,7 +295,7 @@ private fun RadioPage(
     update: ((Settings) -> Settings) -> Unit,
 ) {
     val deviceTick = rememberDeviceTick()
-    SettingsColumn(status) {
+    SettingsColumn(status, settings.startProblem) {
         Section("Radio guide", info = HelpText.RADIO_GUIDE) {
             Text(
                 "Recommended band, channel width and frequencies for 2 m / 70 cm amateur or business band, based on " +
@@ -411,7 +417,7 @@ private fun RadioPage(
 
 @Composable
 private fun ChannelPage(settings: Settings, status: RadioStatus, update: ((Settings) -> Settings) -> Unit) {
-    SettingsColumn(status) {
+    SettingsColumn(status, settings.startProblem) {
         if (settings.backend == ModemBackend.SOFT) {
             Section("Error correction (FX.25)", info = HelpText.FX25) {
                 ChoiceSetting(Fx25Mode.entries.map { it to it.label }, settings.fx25) { v -> update { it.copy(fx25 = v) } }
@@ -508,7 +514,7 @@ private fun ChannelPage(settings: Settings, status: RadioStatus, update: ((Setti
 
 @Composable
 private fun SecurityPage(container: AppContainer, settings: Settings, status: RadioStatus, update: ((Settings) -> Settings) -> Unit) {
-    SettingsColumn(status) {
+    SettingsColumn(status, settings.startProblem) {
         Section("Encryption", info = HelpText.ENCRYPTION) {
             WarningCard(
                 "Encryption is NOT permitted on amateur radio frequencies. Leave this Off unless you are operating " +
@@ -889,7 +895,13 @@ private fun EncryptionDetails(container: AppContainer, settings: Settings, updat
     val scope = rememberCoroutineScope()
     var keyTick by remember { mutableIntStateOf(0) }
     var pendingSlot by rememberSaveable { mutableStateOf(KeySlot.SYMMETRIC) }
-    var importMessage by remember { mutableStateOf<String?>(null) }
+    // Keyed by mode, so a message about another mode's key does not stay on screen after switching.
+    var importMessage by remember(mode) { mutableStateOf<String?>(null) }
+    // Key files from before ECDH and ECIES had separate slots go to the mode shown first.
+    LaunchedEffect(mode) {
+        withContext(Dispatchers.IO) { container.keyFiles.adoptLegacyKeys(mode) }
+        keyTick++
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -957,22 +969,22 @@ private fun EncryptionDetails(container: AppContainer, settings: Settings, updat
         )
         EncryptionMode.ECDH_PAIR -> {
             slotRow(
-                KeySlot.PRIVATE, "My private key",
+                KeySlot.ECDH_PRIVATE, "My private key",
                 "PKCS#8 PEM, EC P-256 or X25519, not password-protected. Never share this file.",
             )
             slotRow(
-                KeySlot.PUBLIC, "Peer's public key",
+                KeySlot.ECDH_PUBLIC, "Peer's public key",
                 "PEM public key of the one other station. Both stations must use the same key type. " +
                     "Compare the key id shown here with the other operator.",
             )
         }
         EncryptionMode.ECIES_TEAM -> {
             slotRow(
-                KeySlot.PUBLIC, "Team public key",
+                KeySlot.TEAM_PUBLIC, "Team public key",
                 "PEM public key, EC P-256 or X25519. Enough to send. All stations show the same key id.",
             )
             slotRow(
-                KeySlot.PRIVATE, "Team private key (optional)",
+                KeySlot.TEAM_PRIVATE, "Team private key (optional)",
                 "Needed to read traffic. Leave it off devices that only report, so a lost device cannot decrypt the team's messages.",
             )
         }
@@ -1026,8 +1038,12 @@ internal fun TextSetting(
     capitalize: Boolean = false,
     filter: (String) -> String = { it },
 ) {
-    // Local text state keeps typing smooth; the stored value catches up asynchronously.
-    var text by remember { mutableStateOf(value) }
+    // Local text state keeps typing smooth; the stored value catches up asynchronously. When the
+    // stored value changes from elsewhere (a team profile, a radio detection), the field follows it
+    // unless the operator is typing in it.
+    var text by rememberSaveable { mutableStateOf(value) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(value) { text = FieldSync.shown(text, value, focused) }
     OutlinedTextField(
         value = text,
         onValueChange = {
@@ -1044,10 +1060,16 @@ internal fun TextSetting(
             keyboardType = if (password) KeyboardType.Password else KeyboardType.Ascii,
             autoCorrectEnabled = false,
         ),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).onFocusChanged { focused = it.isFocused },
     )
 }
 
+/**
+ * A whole-number setting. The value is stored when the operator finishes the entry (leaves the
+ * field, presses Done, or leaves the page), and only when the whole entry is valid: a valid prefix
+ * typed on the way to an invalid number (9 on the way to 99) is never stored, and an invalid entry
+ * leaves the old setting in place.
+ */
 @Composable
 internal fun IntSetting(
     label: String,
@@ -1057,24 +1079,30 @@ internal fun IntSetting(
     reject: (Int) -> String? = { null },
     onChange: (Int) -> Unit,
 ) {
-    var text by remember { mutableStateOf(value.toString()) }
-    val parsed = text.toIntOrNull()
-    val rejection = parsed?.takeIf { it in range }?.let(reject)
-    val valid = parsed != null && parsed in range && rejection == null
+    var text by rememberSaveable { mutableStateOf(value.toString()) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(value) { text = FieldSync.shown(text, value.toString(), focused) }
+    val check = IntField.check(text, range, reject)
+    // Read by the commit below, which also runs from onDispose after this composition is gone.
+    val latest by rememberUpdatedState(Triple(check, value, onChange))
+    fun commit() {
+        val (c, stored, save) = latest
+        if (c is IntField.Check.Valid && c.value != stored) save(c.value)
+    }
+    DisposableEffect(Unit) { onDispose { commit() } }
     OutlinedTextField(
         value = text,
-        onValueChange = { new ->
-            text = new.filter { it.isDigit() }.take(6)
-            val v = text.toIntOrNull()
-            // Only valid values are stored; an out-of-range entry leaves the old setting in place.
-            if (v != null && v in range && reject(v) == null) onChange(v)
-        },
+        onValueChange = { new -> text = IntField.filter(new, range) },
         label = { Text(label) },
         singleLine = true,
-        isError = !valid,
-        supportingText = if (valid) null else ({ Text(rejection ?: "Enter ${range.first} to ${range.last}") }),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        isError = check is IntField.Check.Invalid,
+        supportingText = (check as? IntField.Check.Invalid)?.let { { Text(it.reason + if (text != value.toString()) ". Not saved; still $value." else "") } },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { commit() }),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).onFocusChanged {
+            if (focused && !it.isFocused) commit()
+            focused = it.isFocused
+        },
     )
 }
 

@@ -10,11 +10,20 @@ import com.fearmikey.takwave.core.codec.KeyLoader
 import com.fearmikey.takwave.core.codec.PayloadCipher
 import java.io.File
 
-/** The three kinds of key the operator can import. Each lives in one app-private file. */
-enum class KeySlot(val fileName: String, val label: String) {
-    SYMMETRIC("symmetric.key", "Symmetric key"),
-    PRIVATE("private.pem", "Private key"),
-    PUBLIC("public.pem", "Public key"),
+/**
+ * The keys the operator can import. Each lives in one app-private file. ECDH and ECIES each have
+ * their own pair of files: an ECDH peer's public key is not a team key, and switching modes must
+ * never put one in the other's place.
+ */
+enum class KeySlot(val fileName: String, val label: String, val kind: Kind) {
+    SYMMETRIC("symmetric.key", "Shared key", Kind.SYMMETRIC),
+    ECDH_PRIVATE("ecdh-private.pem", "Private key", Kind.PRIVATE),
+    ECDH_PUBLIC("ecdh-peer-public.pem", "Peer's public key", Kind.PUBLIC),
+    TEAM_PUBLIC("team-public.pem", "Team public key", Kind.PUBLIC),
+    TEAM_PRIVATE("team-private.pem", "Team private key", Kind.PRIVATE),
+    ;
+
+    enum class Kind { SYMMETRIC, PRIVATE, PUBLIC }
 }
 
 /**
@@ -48,7 +57,7 @@ class KeyFiles(context: Context) {
         } ?: throw IllegalArgumentException("could not open the selected file")
         require(bytes.size <= KeyLoader.MAX_KEY_FILE_BYTES) { "the file is too large to be a key" }
         // Store the canonical form for symmetric keys so hex/Base64 text is only parsed once.
-        val toStore = if (slot == KeySlot.SYMMETRIC) KeyLoader.symmetricKey(bytes) else bytes
+        val toStore = if (slot.kind == KeySlot.Kind.SYMMETRIC) KeyLoader.symmetricKey(bytes) else bytes
         val description = describe(slot, toStore)
         dir.mkdirs()
         file(slot).writeBytes(toStore)
@@ -69,11 +78,33 @@ class KeyFiles(context: Context) {
         }
     }
 
-    private fun describe(slot: KeySlot, bytes: ByteArray): String = when (slot) {
-        KeySlot.SYMMETRIC -> KeyLoader.symmetricKey(bytes).let { "${it.size * 8}-bit key, id ${KeyLoader.fingerprint(it)}" }
+    private fun describe(slot: KeySlot, bytes: ByteArray): String = when (slot.kind) {
+        KeySlot.Kind.SYMMETRIC -> KeyLoader.symmetricKey(bytes).let { "${it.size * 8}-bit key, id ${KeyLoader.fingerprint(it)}" }
         // Never fingerprint a private key: the id would be derived from secret material.
-        KeySlot.PRIVATE -> "${KeyLoader.describe(KeyLoader.privateKey(bytes))} private key"
-        KeySlot.PUBLIC -> KeyLoader.publicKey(bytes).let { "${KeyLoader.describe(it)} public key, id ${KeyLoader.fingerprint(it)}" }
+        KeySlot.Kind.PRIVATE -> "${KeyLoader.describe(KeyLoader.privateKey(bytes))} private key"
+        KeySlot.Kind.PUBLIC -> KeyLoader.publicKey(bytes).let { "${KeyLoader.describe(it)} public key, id ${KeyLoader.fingerprint(it)}" }
+    }
+
+    /**
+     * Up to 0.4.1, ECDH and ECIES shared one private and one public key file, so switching modes
+     * silently reused an ECDH peer key as the team key. Those files are handed to [mode] the first
+     * time it is shown or used: the mode that is selected when the operator next opens Security
+     * or starts the gateway, which is the mode they were imported for unless the operator switched
+     * modes before updating. A slot of [mode] that already holds a key keeps it. Does file I/O.
+     */
+    @Synchronized
+    fun adoptLegacyKeys(mode: EncryptionMode) {
+        val (private, public) = when (mode) {
+            EncryptionMode.ECDH_PAIR -> KeySlot.ECDH_PRIVATE to KeySlot.ECDH_PUBLIC
+            EncryptionMode.ECIES_TEAM -> KeySlot.TEAM_PRIVATE to KeySlot.TEAM_PUBLIC
+            else -> return
+        }
+        adopt(File(dir, LEGACY_PRIVATE), file(private))
+        adopt(File(dir, LEGACY_PUBLIC), file(public))
+    }
+
+    private fun adopt(legacy: File, target: File) {
+        if (legacy.isFile && !target.exists()) legacy.renameTo(target)
     }
 
     /**
@@ -87,6 +118,7 @@ class KeyFiles(context: Context) {
         }
         fun need(slot: KeySlot): ByteArray =
             read(slot) ?: throw IllegalArgumentException("no ${slot.label.lowercase()} has been imported")
+        adoptLegacyKeys(settings.encryption)
         return try {
             when (settings.encryption) {
                 EncryptionMode.OFF -> null
@@ -96,13 +128,13 @@ class KeyFiles(context: Context) {
                 }
                 EncryptionMode.KEY_FILE -> AeadCipher(KeyLoader.symmetricKey(need(KeySlot.SYMMETRIC)), algorithm, "key file")
                 EncryptionMode.ECDH_PAIR -> {
-                    val peer = KeyLoader.publicKey(need(KeySlot.PUBLIC))
-                    val own = KeyLoader.privateKey(need(KeySlot.PRIVATE))
+                    val peer = KeyLoader.publicKey(need(KeySlot.ECDH_PUBLIC))
+                    val own = KeyLoader.privateKey(need(KeySlot.ECDH_PRIVATE))
                     AeadCipher(KeyLoader.ecdhSharedKey(own, peer), algorithm, "ECDH with peer ${KeyLoader.fingerprint(peer)}")
                 }
                 EncryptionMode.ECIES_TEAM -> {
-                    val team = KeyLoader.publicKey(need(KeySlot.PUBLIC))
-                    val own = read(KeySlot.PRIVATE)?.let { KeyLoader.privateKey(it) }
+                    val team = KeyLoader.publicKey(need(KeySlot.TEAM_PUBLIC))
+                    val own = read(KeySlot.TEAM_PRIVATE)?.let { KeyLoader.privateKey(it) }
                     EciesCipher(team, own)
                 }
             }
@@ -112,5 +144,11 @@ class KeyFiles(context: Context) {
             // Typically NoSuchAlgorithmException: the platform lacks X25519 or ChaCha20.
             throw IllegalArgumentException("this Android version does not support the selected algorithm (${e.message})")
         }
+    }
+
+    private companion object {
+        /** The shared key files of 0.4.1 and earlier; see [adoptLegacyKeys]. */
+        const val LEGACY_PRIVATE = "private.pem"
+        const val LEGACY_PUBLIC = "public.pem"
     }
 }
