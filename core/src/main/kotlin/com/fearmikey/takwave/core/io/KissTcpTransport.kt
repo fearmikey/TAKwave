@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.fearmikey.takwave.core.io
 
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
@@ -31,7 +32,8 @@ class KissTcpTransport(
                 socket.tcpNoDelay = true
             } catch (e: Exception) {
                 try { socket.close() } catch (ignored: Exception) { /* nothing was opened */ }
-                throw e
+                // The log names the TNC already; keep only the cause ("connection refused").
+                throw IOException(ConnectFailure.describe(e), e)
             }
             return object : KissLink {
                 override val input: InputStream = socket.getInputStream()
