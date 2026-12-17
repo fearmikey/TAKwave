@@ -53,7 +53,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.fearmikey.takwave.AppContainer
 import com.fearmikey.takwave.core.codec.EmergencyMessage
+import com.fearmikey.takwave.core.gateway.AlertHeardBy
+import com.fearmikey.takwave.core.gateway.ChatDelivery
 import com.fearmikey.takwave.core.gateway.HeardAlert
+import com.fearmikey.takwave.core.gateway.ReceiptLedger
 import com.fearmikey.takwave.core.gateway.HeardStation
 import com.fearmikey.takwave.core.stats.ChannelEvent
 import com.fearmikey.takwave.core.stats.ChannelHealth
@@ -151,7 +154,7 @@ fun StatusScreen(container: AppContainer, settings: Settings, status: RadioStatu
             }
         }
 
-        for (a in status.ownAlerts) OwnAlertCard(a)
+        for (a in status.ownAlerts) OwnAlertCard(a, status.alertHeardBy[a.uid].orEmpty(), status.localPosition)
         if (status.heardAlerts.isNotEmpty()) {
             val now = System.currentTimeMillis()
             for (a in status.heardAlerts) HeardAlertCard(a, status.localPosition, now)
@@ -232,6 +235,16 @@ fun StatusScreen(container: AppContainer, settings: Settings, status: RadioStatu
 
         val health = status.health
         if (status.running && health != null) ChannelHealthSection(health, selfKeyed = status.linkUp != null)
+
+        if (status.chatDeliveries.isNotEmpty()) {
+            Section("My chat messages", info = HelpText.RECEIPTS) {
+                val now = System.currentTimeMillis()
+                status.chatDeliveries.forEachIndexed { i, c ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                    ChatDeliveryRow(c, now)
+                }
+            }
+        }
 
         Section("Heard", info = HelpText.SESSION_EXPORT) {
             if (status.heard.isEmpty()) {
@@ -326,11 +339,30 @@ private fun AlertCard(title: String, detail: String) {
 }
 
 @Composable
-private fun OwnAlertCard(a: EmergencyMessage) {
+private fun OwnAlertCard(a: EmergencyMessage, heardBy: List<AlertHeardBy>, local: Pair<Double, Double>?) {
+    val now = System.currentTimeMillis()
+    // Receipts from stations that heard it (PROTOCOL.md 4.6); stations with receipts off never say so.
+    val heard = if (heardBy.isEmpty()) {
+        "No receipt yet."
+    } else {
+        "Heard by " + heardBy.joinToString("; ") { h ->
+            val where = ReceiptLedger.whereText(local, h.lat, h.lon)?.let { " $it" } ?: ""
+            "${h.name}$where, ${formatAge(now - h.atMs)}"
+        } + "."
+    }
     AlertCard(
         "Sending: ${a.kind.label}",
-        "Your alert goes out ahead of all other traffic and is repeated every 30 s with your position until you cancel it in ATAK.",
+        "Your alert goes out ahead of all other traffic and is repeated every 30 s with your position until you cancel it in ATAK.\n$heard",
     )
+}
+
+@Composable
+private fun ChatDeliveryRow(c: ChatDelivery, nowMs: Long) {
+    Column {
+        Text("\u201c${c.text.take(60)}\u201d · ${c.roomName}", style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        val who = if (c.deliveredTo.isEmpty()) "no receipt yet" else "received by " + c.deliveredTo.joinToString(", ")
+        Text("Sent ${formatAge(nowMs - c.sentMs)} · $who", style = MaterialTheme.typography.bodySmall)
+    }
 }
 
 @Composable

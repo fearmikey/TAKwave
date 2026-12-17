@@ -551,7 +551,7 @@ private fun DonePage(settings: Settings, setup: RadioSetup?) {
             if (settings.backend == ModemBackend.SOFT) {
                 add("Under Adjust levels on the Status screen, set the receive volume and the transmit level before going on the air.")
             }
-            add("If the gateway was already running, restart it from the top of Settings so the new settings apply.")
+            add("If the gateway was already running and Settings shows \"Restart to apply\", restart it there so the new settings apply.")
         }
         steps.forEachIndexed { i, text ->
             Text("${i + 1}. $text", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 2.dp))

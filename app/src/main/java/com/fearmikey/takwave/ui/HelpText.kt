@@ -403,6 +403,23 @@ object HelpText {
             "ATAK is not connected. To silence that notification, turn off \"Emergency alerts heard\" in TAKwave's " +
             "notification settings in Android. Relay stations pass alerts on like chat."
 
+    const val RECEIPTS =
+        "Receipts are small packets that tell the sender that a message arrived.\n\n" +
+            "Confirm alerts I hear: when TAKwave hears another station's emergency alert, it sends one short receipt, " +
+            "a few seconds later at random so that several stations do not transmit at once. It is sent once per alert, " +
+            "and again only after the alert was canceled and raised again (or after 10 minutes without hearing it). The " +
+            "receipt carries your ATAK callsign and position. The person who raised the alert then sees who heard it, " +
+            "how far away and in which direction: on TAKwave's Status screen, in the packet log, and in ATAK's All Chat " +
+            "Rooms as a line from \"TAKwave\". Their alert keeps repeating until they cancel it.\n\n" +
+            "Confirm chat messages: off by default. Chat for All Chat Rooms or addressed to you is confirmed; several " +
+            "messages share one receipt sent within about 10 seconds, and at most one receipt goes out every 15 " +
+            "seconds. The sender sees who received each message on Status and in the log, and ATAK marks the message " +
+            "delivered. Store and forward then never sends that message to you again, which saves more air time than " +
+            "the receipt costs when stations are often silent.\n\n" +
+            "A receipt takes about half a second of air time. Receipts are never relayed, never answered, and only " +
+            "sent with the same protection (clear or encrypted) as the message they confirm. Every station must run a " +
+            "TAKwave version that knows receipts to read them; older versions ignore them."
+
     const val RADIO_GUIDE =
         "The radio guide suggests a band, channel width and frequencies for your license and terrain, and the " +
             "radio settings that matter for data. TAKwave cannot change the radio itself: set the channel on the " +
