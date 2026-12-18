@@ -72,7 +72,7 @@ The state changes when an MR is opened or merged, so before every release re-run
 
 | State | Meaning | F-Droid follow-up on release |
 |---|---|---|
-| A | not on fdroiddata master, no open MR | none; the in-repo recipe is updated (step 8) |
+| A | not on fdroiddata master, no open MR | none; the in-repo recipe is updated (step 7) |
 | B | open MR | update the MR's recipe (replace the build entry, full commit hash), one commit, amend + `--force-with-lease`; **ask before every push to the fork**, push only after the GitHub release has its APK |
 | C | merged, F-Droid-signed (no `AllowedAPKSigningKeys` or signer differs) | none; checkupdates builds the tag. Never add `Binaries:`/`AllowedAPKSigningKeys` |
 | D | merged, reproducible, published signer = our cert | none; checkupdates builds the tag. Asset name and signing must stay exactly as the recipe expects |
@@ -104,13 +104,18 @@ when the recipe itself must change, after asking the owner.
 
 ### Trigger
 
-"do a release" / "new release build" is the owner's approval to commit, tag, push `master` and
-the tag, run the script and create the GitHub release. It is **not** approval to push anything
-to fdroiddata or GitLab.
+"do a release" / "new release build" is the owner's approval to commit, tag, push the tag and a
+release branch, open the release PR, run the script and create the GitHub release. It is **not**
+approval to merge the PR or to push anything to fdroiddata or GitLab.
+
+`master` is protected: direct pushes are rejected (`GH013: Changes must be made through a pull
+request`), so every change, releases included, reaches `master` through a PR. Tags can be pushed
+directly. Release commits are made on a `release/X.Y.Z` branch, never on local `master`.
 
 ### Steps
 
 1. Re-check the F-Droid state (above). If a bot update or another MR touches this app, stop and ask.
+   Then `git fetch origin && git switch -c release/X.Y.Z origin/master`.
 2. Bump `versionCode` (+1) and `versionName` in `app/build.gradle.kts`. Keep
    `vcsInfo { include = false }` and `dependenciesInfo { includeInApk = false }`.
 3. Move `CHANGELOG.md`'s `[Unreleased]` items into a new `## [X.Y.Z] - YYYY-MM-DD` section.
@@ -120,13 +125,17 @@ to fdroiddata or GitLab.
 5. Update the README version badge, and `.agent_manifest.json` if files or flows changed.
 6. Commit `Release X.Y.Z: <summary>` (no AI attribution) and create the annotated tag:
    `git tag -a vX.Y.Z -m "TAKwave X.Y.Z"`.
-7. Push: `git push origin master vX.Y.Z`. If this shell has no push credentials, give the owner
-   the command and wait until they confirm.
-8. Update the in-repo recipe `fdroid/com.fearmikey.takwave.yml` (state A, or C/D for the record):
+7. Update the in-repo recipe `fdroid/com.fearmikey.takwave.yml` (state A, or C/D for the record):
    replace the build entry's `versionName`/`versionCode`/`commit` (full hash of the tagged
    commit, `git rev-parse vX.Y.Z^{commit}`) and `CurrentVersion`/`CurrentVersionCode`; commit
-   `F-Droid recipe for X.Y.Z` and push `master`.
-9. Run `scripts/build-release.sh vX.Y.Z` in the background (it takes about 5 minutes).
+   `F-Droid recipe for X.Y.Z` on the same branch, after the tag (the tag stays on the release commit).
+8. Push the branch and the tag: `git push origin release/X.Y.Z vX.Y.Z` (one non-interactive try,
+   `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`). If it fails, give the owner the command and wait
+   until they confirm. Then `gh pr create --base master --head release/X.Y.Z --title "Release X.Y.Z"`.
+   The owner merges it, with **"Create a merge commit"** (squash or rebase would leave the tagged
+   commit off `master`). Afterwards `git switch master && git pull --ff-only`.
+9. Run `scripts/build-release.sh vX.Y.Z` in the background (it takes about 5 minutes). It needs
+   only the pushed tag, so it can run while the PR waits for CI and the owner's merge.
 10. Check the printed `Cert SHA-256` equals the release certificate above (and, in state D, the
     merged recipe's `AllowedAPKSigningKeys`). Stop if anything differs or the script fails.
 11. `gh release create vX.Y.Z dist/vX.Y.Z/TAKwave-X.Y.Z.apk --title "TAKwave X.Y.Z" --notes "<the CHANGELOG section>"`
@@ -140,7 +149,8 @@ Same trigger rules and steps as a release, with these differences:
 * Tag `vX.Y.Z-rcN`, message `TAKwave X.Y.Z RCn`. The recipe's `UpdateCheckMode: Tags ^v[0-9.]+$`
   ignores RC tags; never loosen that pattern.
 * Leave `CHANGELOG.md` `[Unreleased]`, the README badge and the fastlane changelogs alone; they
-  are written for the final release. Do not touch the F-Droid recipe's build entry (skip step 8).
+  are written for the final release. Do not touch the F-Droid recipe's build entry (skip step 7).
+* Branch `release/X.Y.Z-rcN`, PR title `Release X.Y.Z RCn`.
 * `scripts/build-release.sh vX.Y.Z-rcN` gives `dist/vX.Y.Z-rcN/TAKwave-X.Y.Z-rcN.apk`; publish with
   `gh release create ... --prerelease --title "TAKwave X.Y.Z RCn"` and the `[Unreleased]` notes.
 
