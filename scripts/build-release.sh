@@ -5,6 +5,7 @@
 # so F-Droid can verify its own build against ours (reproducible builds) and ship our signature.
 #
 #   scripts/build-release.sh v0.5.0
+#   scripts/build-release.sh v0.5.0-rc1   (release candidate: GitHub prerelease only, never F-Droid)
 #
 # What it does:
 #   1. Clones REPO_URL into a temp dir and checks out the tag (never the working tree).
@@ -16,7 +17,7 @@
 #   5. Checks the certificate against the recipe's AllowedAPKSigningKeys and, if fdroidserver is
 #      installed, runs F-Droid's verify_apks(signed, unsigned).
 #
-# Output: $OUT_DIR (default dist/<tag>/) / TAKwave-<version>.apk
+# Output: $OUT_DIR (default dist/<tag>/) / TAKwave-<version>.apk  (version without the "v")
 #
 # Secrets come from ~/.config/takwave-release/release.env (chmod 600), which may set
 #   KEYSTORE   path to the .jks  (default ~/Documents/Keystores/TAKwave-Release.jks)
@@ -32,9 +33,9 @@ set -euo pipefail
 APP=TAKwave
 die() { echo "error: $*" >&2; exit 1; }
 
-[[ $# -eq 1 ]] || die "usage: $0 vX.Y.Z"
+[[ $# -eq 1 ]] || die "usage: $0 vX.Y.Z[-rcN]"
 TAG=$1
-[[ $TAG =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || die "tag must look like vX.Y.Z, got '$TAG'"
+[[ $TAG =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?)$ ]] || die "tag must look like vX.Y.Z or vX.Y.Z-rcN, got '$TAG'"
 VERSION=${BASH_REMATCH[1]}
 
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

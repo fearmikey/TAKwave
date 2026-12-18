@@ -133,6 +133,17 @@ to fdroiddata or GitLab.
     (if `gh` is unavailable, ask the owner to upload in the browser).
 12. F-Droid follow-up by state (table above). States A, C, D: nothing more.
 
+### Release candidates ("cut X.Y.Z RCn")
+
+Same trigger rules and steps as a release, with these differences:
+* `versionName` is `X.Y.Z-rcN`; `versionCode` still goes up by 1 (the final X.Y.Z gets the next one).
+* Tag `vX.Y.Z-rcN`, message `TAKwave X.Y.Z RCn`. The recipe's `UpdateCheckMode: Tags ^v[0-9.]+$`
+  ignores RC tags; never loosen that pattern.
+* Leave `CHANGELOG.md` `[Unreleased]`, the README badge and the fastlane changelogs alone; they
+  are written for the final release. Do not touch the F-Droid recipe's build entry (skip step 8).
+* `scripts/build-release.sh vX.Y.Z-rcN` gives `dist/vX.Y.Z-rcN/TAKwave-X.Y.Z-rcN.apk`; publish with
+  `gh release create ... --prerelease --title "TAKwave X.Y.Z RCn"` and the `[Unreleased]` notes.
+
 ### Rules
 
 * Never build release APKs from the working tree or Android Studio; only the script, from a pushed tag.
