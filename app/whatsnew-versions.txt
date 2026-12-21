@@ -1,0 +1,11 @@
+# versionName of every versionCode that has a store changelog
+# (fastlane/metadata/android/en-US/changelogs/<versionCode>.txt). The in-app "What's new"
+# shows each changelog under "Version <versionName>". Release step 4 adds a line; the build
+# fails when a changelog has no line here. Release candidates have no changelog and no line.
+1 0.1.0
+2 0.2.0
+3 0.3.0
+4 0.3.1
+5 0.3.2
+6 0.4.0
+7 0.4.1

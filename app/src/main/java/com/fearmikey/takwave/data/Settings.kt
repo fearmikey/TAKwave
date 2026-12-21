@@ -265,6 +265,8 @@ data class Settings(
     val onboardingDone: Boolean = false,
     /** The operator closed the battery optimization card on the Status screen with "Not now". */
     val batteryPromptDismissed: Boolean = false,
+    /** The versionCode whose "What's new" was last seen (or recorded silently); 0 = never. */
+    val lastSeenVersionCode: Int = 0,
     /** Radio guide choices. Advice only: nothing in the gateway reads them. */
     val radioService: RadioService = RadioService.AMATEUR,
     val radioBand: Band = Band.VHF,
@@ -525,6 +527,7 @@ class SettingsStore(context: Context) {
             fx25 = enumOf(p[FX25], d.fx25),
             onboardingDone = p[ONBOARDING_DONE] ?: d.onboardingDone,
             batteryPromptDismissed = p[BATTERY_PROMPT_DISMISSED] ?: d.batteryPromptDismissed,
+            lastSeenVersionCode = p[LAST_SEEN_VERSION_CODE] ?: d.lastSeenVersionCode,
             radioService = enumOf(p[RADIO_SERVICE], d.radioService),
             radioBand = enumOf(p[RADIO_BAND], d.radioBand),
             channelWidth = enumOf(p[CHANNEL_WIDTH], d.channelWidth),
@@ -615,6 +618,7 @@ class SettingsStore(context: Context) {
         p[FX25] = s.fx25.name
         p[ONBOARDING_DONE] = s.onboardingDone
         p[BATTERY_PROMPT_DISMISSED] = s.batteryPromptDismissed
+        p[LAST_SEEN_VERSION_CODE] = s.lastSeenVersionCode
         p[RADIO_SERVICE] = s.radioService.name
         p[RADIO_BAND] = s.radioBand.name
         p[CHANNEL_WIDTH] = s.channelWidth.name
@@ -698,6 +702,7 @@ class SettingsStore(context: Context) {
         val BT_UNKEY_COMMAND = stringPreferencesKey("bt_unkey_command")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
         val BATTERY_PROMPT_DISMISSED = booleanPreferencesKey("battery_prompt_dismissed")
+        val LAST_SEEN_VERSION_CODE = intPreferencesKey("last_seen_version_code")
         val RESEND_OWN = booleanPreferencesKey("resend_own")
         val RELAY = booleanPreferencesKey("relay")
         val REPEAT_HOLD = intPreferencesKey("repeat_hold_min")

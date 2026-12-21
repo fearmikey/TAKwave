@@ -121,7 +121,9 @@ directly. Release commits are made on a `release/X.Y.Z` branch, never on local `
 3. Move `CHANGELOG.md`'s `[Unreleased]` items into a new `## [X.Y.Z] - YYYY-MM-DD` section.
    Never add to an already released section.
 4. Create `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (short, plain text,
-   under 500 characters).
+   under 500 characters). It is also the in-app "What's new" popup shown after the update, so
+   keep it user-facing: a few plain `•` bullets about what changed for the operator. Add the
+   line `<versionCode> X.Y.Z` to `app/whatsnew-versions.txt` (the build fails without it).
 5. Update the README version badge, and `.agent_manifest.json` if files or flows changed.
 6. Commit `Release X.Y.Z: <summary>` (no AI attribution) and create the annotated tag:
    `git tag -a vX.Y.Z -m "TAKwave X.Y.Z"`.
@@ -148,8 +150,9 @@ Same trigger rules and steps as a release, with these differences:
 * `versionName` is `X.Y.Z-rcN`; `versionCode` still goes up by 1 (the final X.Y.Z gets the next one).
 * Tag `vX.Y.Z-rcN`, message `TAKwave X.Y.Z RCn`. The recipe's `UpdateCheckMode: Tags ^v[0-9.]+$`
   ignores RC tags; never loosen that pattern.
-* Leave `CHANGELOG.md` `[Unreleased]`, the README badge and the fastlane changelogs alone; they
-  are written for the final release. Do not touch the F-Droid recipe's build entry (skip step 7).
+* Leave `CHANGELOG.md` `[Unreleased]`, the README badge, the fastlane changelogs and
+  `app/whatsnew-versions.txt` alone; they are written for the final release (an RC therefore
+  shows no "What's new" popup). Do not touch the F-Droid recipe's build entry (skip step 7).
 * Branch `release/X.Y.Z-rcN`, PR title `Release X.Y.Z RCn`.
 * `scripts/build-release.sh vX.Y.Z-rcN` gives `dist/vX.Y.Z-rcN/TAKwave-X.Y.Z-rcN.apk`; publish with
   `gh release create ... --prerelease --title "TAKwave X.Y.Z RCn"` and the `[Unreleased]` notes.

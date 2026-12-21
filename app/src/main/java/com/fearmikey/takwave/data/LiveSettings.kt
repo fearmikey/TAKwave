@@ -18,8 +18,8 @@ import com.fearmikey.takwave.core.settings.RestartGroup
  * pacing, raw data log), audio devices, PTT, and encryption (mode, cipher, passphrase, keys,
  * hidden callsign).
  *
- * Not read by the gateway at all: the setup guide's progress, the dismissed battery card and the
- * radio guide's answers.
+ * Not read by the gateway at all: the setup guide's progress, the dismissed battery card, the
+ * last "What's new" seen and the radio guide's answers.
  */
 
 /** The values of these settings that a running gateway applies without a restart. */
@@ -85,6 +85,7 @@ fun Settings.withLiveTuning(t: LiveTuning): Settings = copy(
 private fun Settings.withUiOnlyFrom(o: Settings): Settings = copy(
     onboardingDone = o.onboardingDone,
     batteryPromptDismissed = o.batteryPromptDismissed,
+    lastSeenVersionCode = o.lastSeenVersionCode,
     radioService = o.radioService,
     radioBand = o.radioBand,
     channelWidth = o.channelWidth,

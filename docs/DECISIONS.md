@@ -962,3 +962,30 @@ TX log lines, "Sent: 5 new" and air time as if it had.
     stops the phone from acting as a tag. "Write to a tag" writes the same single URI record
     (checking the tag's size and that it is writable) for teams that prefer a sticker. All three
     paths set `AppContainer.pendingProfile`; nothing is applied without Apply.
+
+## What's new after an update
+
+186. **The in-app "What's new" text is the fastlane store changelog, built into the APK.** A
+    Gradle task per variant (`GenerateWhatsNew` in `app/build.gradle.kts`) copies
+    `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` byte for byte to the assets
+    as `whatsnew/<versionCode>.txt` and writes `whatsnew/index.txt` ("<versionCode>
+    <versionName>" per line, in code order; no timestamps or paths, so builds stay
+    reproducible). The store and the app can never disagree, and nothing is written twice.
+    Names come from a small committed map, `app/whatsnew-versions.txt`, because a heading like
+    "Version 0.4.1" needs the name and the changelog files only carry the code; parsing
+    CHANGELOG.md or tags was more machinery than one line per release. The build fails when a
+    changelog has no name, or when the current code's name differs from `versionName`, so a
+    missed release step shows up at once. Release candidates have no changelog and so no
+    popup.
+187. **When it shows.** `Settings.lastSeenVersionCode` (UI only, ignored by the restart check)
+    holds the last code seen; the choice is `core/whatsnew/WhatsNew.onLaunch`, unit-tested.
+    Nothing stored and the setup guide not finished is a fresh install: recorded silently.
+    Nothing stored but the guide finished is an update from a build before this feature: only
+    the current version's notes (all of them since 0.1.0 would be a wall of text). Otherwise
+    every code after the stored one up to the current one that has notes, newest first, each
+    under "Version <name>". Never over the setup guide (a pending popup waits for it to finish)
+    or another dialog; the code is stored only when the dialog is closed, so a crash or kill
+    before reading shows it again; a downgrade or an update without notes is recorded silently.
+    About > What's new shows the latest two notes up to the installed code at any time. The
+    title names the installed version only when its own notes are shown: on a release
+    candidate About shows the two releases before it under a plain "What's new in TAKwave".
