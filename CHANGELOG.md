@@ -70,6 +70,11 @@ All notable changes to TAKwave are recorded here. The format follows
   distance and bearing when your position is known, even if ATAK is closed. It alerts once per
   alert, updates quietly while the alert is repeated, and goes away when the alert is canceled.
   The channel ("Emergency alerts heard") can be silenced in Android's settings.
+- **"What's new" after an update.** The first time TAKwave opens after an update it shows the
+  release notes of the new version (and of any skipped versions) once; About > What's new
+  shows the latest notes at any time. The text is the store changelog built into the app, so
+  it works offline. Nothing is shown on a fresh install, during the setup guide, or after a
+  release candidate.
 
 ### Changed
 

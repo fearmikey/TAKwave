@@ -55,6 +55,7 @@ import com.fearmikey.takwave.ui.SettingsPageScreen
 import com.fearmikey.takwave.ui.SettingsScreen
 import com.fearmikey.takwave.ui.StatusScreen
 import com.fearmikey.takwave.ui.TakwaveTheme
+import com.fearmikey.takwave.ui.WhatsNewOnUpdate
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -169,6 +170,8 @@ private fun TakwaveRoot(container: AppContainer) {
     // A profile from a link, file or the clipboard is reviewed here, over whatever screen is showing.
     val forReview = pendingProfile
     settings?.let { s ->
+        // After an update: the release notes, once, never over the setup guide or another dialog.
+        WhatsNewOnUpdate(container, s, canShow = forReview == null && detectedRadio == null)
         if (forReview != null) ProfileImportDialog(container, s, forReview) { container.pendingProfile.value = null }
         // A Motorola radio was plugged in. Not asked again when it is already the configured modem.
         val radio = detectedRadio

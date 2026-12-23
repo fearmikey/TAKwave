@@ -19,10 +19,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.fearmikey.takwave.core.whatsnew.WhatsNew
 
 private const val DEVELOPER = "fearmikey"
 private const val REPO_URL = "https://github.com/fearmikey/TAKwave"
@@ -36,7 +40,16 @@ private const val COFFEE_URL = "https://buymeacoffee.com/XimW7nXI1j"
 @Composable
 fun AboutScreen() {
     val context = LocalContext.current
-    val version = remember { appVersion(context) }
+    val installed = remember { installedVersion(context) }
+    val version = installed.name
+    var whatsNew by remember { mutableStateOf(false) }
+    if (whatsNew) {
+        val blocks = remember {
+            val notes = WhatsNewNotes.load(context)
+            notes.blocks(WhatsNew.forAbout(installed.code, notes.codes))
+        }
+        WhatsNewDialog(installed, blocks) { whatsNew = false }
+    }
 
     val scroll = rememberScrollState()
     Column(
@@ -55,6 +68,8 @@ fun AboutScreen() {
                     "Free and open source under the GNU GPL v3 or later: no ads, no tracking, no accounts.",
                 style = MaterialTheme.typography.bodyMedium,
             )
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = { whatsNew = true }) { Text("What's new") }
         }
 
         Section("Source code") {
@@ -97,12 +112,6 @@ fun AboutScreen() {
             modifier = Modifier.padding(vertical = 8.dp),
         )
     }
-}
-
-private fun appVersion(context: Context): String = try {
-    context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
-} catch (e: Exception) {
-    "?"
 }
 
 private fun openLink(context: Context, url: String) {

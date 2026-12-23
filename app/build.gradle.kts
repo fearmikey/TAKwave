@@ -147,3 +147,77 @@ val checkFossDependencies = tasks.register<ForbiddenDependencyCheck>("checkFossD
 tasks.named("preBuild") {
     dependsOn(checkFossDependencies)
 }
+
+/**
+ * In-app "What's new" notes (DECISIONS 186): copies the fastlane store changelogs
+ * (`changelogs/<versionCode>.txt`) into the assets as `whatsnew/<versionCode>.txt` and writes
+ * `whatsnew/index.txt`, one "<versionCode> <versionName>" line per changelog in code order, with
+ * the names from `whatsnew-versions.txt`. Byte-for-byte copies, stable order, no timestamps or
+ * paths, so the APK stays reproducible. Fails when a changelog has no name, or when the
+ * current versionCode's name differs from versionName (a release step was missed).
+ */
+abstract class GenerateWhatsNew : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val changelogs: ConfigurableFileCollection
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val names: RegularFileProperty
+
+    @get:Input
+    abstract val currentCode: Property<Int>
+
+    @get:Input
+    abstract val currentName: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val nameOf = names.get().asFile.readLines(Charsets.UTF_8)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+            .associate { line ->
+                val parts = line.split(Regex("\\s+"))
+                val code = parts[0].toIntOrNull()
+                if (parts.size != 2 || code == null || code <= 0) {
+                    throw GradleException("${names.get().asFile.name}: expected \"<versionCode> <versionName>\", got \"$line\"")
+                }
+                code to parts[1]
+            }
+        val notes = changelogs.files
+            .mapNotNull { f -> Regex("([1-9][0-9]*)\\.txt").matchEntire(f.name)?.let { it.groupValues[1].toInt() to f } }
+            .sortedBy { it.first }
+        val missing = notes.map { it.first }.filter { it !in nameOf }
+        if (missing.isNotEmpty()) {
+            throw GradleException("Add the versionName of versionCode ${missing.joinToString()} to app/whatsnew-versions.txt")
+        }
+        val current = currentCode.get()
+        if (notes.any { it.first == current } && nameOf[current] != currentName.get()) {
+            throw GradleException(
+                "app/whatsnew-versions.txt names versionCode $current \"${nameOf[current]}\", but versionName is \"${currentName.get()}\"",
+            )
+        }
+        val root = outputDir.get().asFile
+        root.deleteRecursively()
+        val dir = root.resolve("whatsnew").apply { mkdirs() }
+        for ((code, file) in notes) file.copyTo(dir.resolve("$code.txt"))
+        dir.resolve("index.txt").writeText(notes.joinToString("") { "${it.first} ${nameOf.getValue(it.first)}\n" }, Charsets.UTF_8)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val code = android.defaultConfig.versionCode
+        val name = android.defaultConfig.versionName
+        val task = tasks.register<GenerateWhatsNew>("generate${variant.name.replaceFirstChar { it.uppercase() }}WhatsNew") {
+            changelogs.from(rootProject.fileTree("fastlane/metadata/android/en-US/changelogs") { include("*.txt") })
+            names.set(layout.projectDirectory.file("whatsnew-versions.txt"))
+            currentCode.set(code)
+            currentName.set(name)
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(task, GenerateWhatsNew::outputDir)
+    }
+}
