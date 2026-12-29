@@ -7,6 +7,10 @@ All notable changes to TAKwave are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-29
+
+Beta: most radio and TNC connections have not been tested on real hardware yet.
+
 ### Added
 
 - **Share team profiles by NFC.** In Share my setup, "Share by NFC" makes the phone act as an

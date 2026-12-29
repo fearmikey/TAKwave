@@ -1,0 +1,8 @@
+• Share team profiles by NFC, and scan their QR codes in the app
+• See who heard your emergency alert; optional receipts for chat
+• Pop-up when another station sends an emergency alert
+• ATAK gets the current picture when it connects late
+• Export a session as GPX, KML or CSV
+• Most settings apply without a restart
+• Messages wait when the TNC or radio link is down
+Beta: most radio links are not yet tested on real hardware

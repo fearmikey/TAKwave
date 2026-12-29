@@ -189,4 +189,4 @@ has been run end to end.
 
 ## Store listing
 
-- [ ] Add screenshots under `fastlane/metadata/android/en-US/images/phoneScreenshots/`.
+- [x] Add screenshots under `fastlane/metadata/android/en-US/images/phoneScreenshots/`.

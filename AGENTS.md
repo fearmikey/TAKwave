@@ -54,10 +54,12 @@ At the end of each session, if any files, features, data flows, or package struc
 
 ### F-Droid state (re-check at the start of EVERY release)
 
-**State A: not submitted** (checked 2026-11-25). The inclusion MR
-<https://gitlab.com/fdroid/fdroiddata/-/merge_requests/59101> was **closed, not merged**, on
-2026-11-25 because the app had not been maintained for 3 months yet (first commit 2026-11-14).
-Do not resubmit before **2027-02-14**, and only when the owner asks. The draft recipe lives in
+**State B: open MR** (checked 2026-12-29). The inclusion MR is
+<https://gitlab.com/fdroid/fdroiddata/-/merge_requests/64902> (fork branch
+`com.fearmikey.takwave-0.4.1`, worktree `~/fdroid/fdroiddata-takwave`). It asks for the exception
+for developers who already have apps on F-Droid. The first MR,
+<https://gitlab.com/fdroid/fdroiddata/-/merge_requests/59101>, was closed on 2026-11-25 because of
+the app's age. A copy of the recipe lives in
 `fdroid/com.fearmikey.takwave.yml` (reproducible: `Binaries:` + `AllowedAPKSigningKeys`).
 
 The state changes when an MR is opened or merged, so before every release re-run these checks
