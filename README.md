@@ -1,4 +1,4 @@
-<h1 align="center"><img src="docs/readme/header.svg" width="100%" alt="TAKwave: TAK over ordinary analog radios"></h1>
+<h1 align="center"><img src="docs/readme/header.svg" width="100%" alt="TAKwave: TAK over analog and digital radios"></h1>
 
 <p align="center">
   <img src="https://img.shields.io/badge/version-0.5.0-26A5B8?style=flat-square&labelColor=12222B" alt="Version 0.5.0">
@@ -21,10 +21,11 @@
 <p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
 TAKwave is an Android app that runs next to ATAK-CIV (or any TAK client) on the same phone. It
-looks like a TAK server to ATAK, but instead of the internet it uses a VHF/UHF handheld: it
-squeezes Cursor-on-Target messages into tiny binary packets and sends them as 1200-baud AFSK
-audio, the same signaling APRS uses. The other phones decode the audio and their ATAK shows
-your team on the map.
+looks like a TAK server to ATAK, but instead of the internet it uses a VHF/UHF radio: it
+squeezes Cursor-on-Target messages into tiny binary packets and sends them over the air. On an
+analog FM radio they go out as 1200-baud AFSK audio, the same signaling APRS uses. On a P25, DMR,
+D-STAR or NXDN radio with a data port, they use the radio's own digital modem. The other phones
+decode the packets and their ATAK shows your team on the map.
 
 **TAKwave is a companion app, not an ATAK plugin.** A plugin is code loaded inside ATAK itself,
 built against the ATAK SDK and signed for a specific ATAK version. TAKwave is a separate app
@@ -55,9 +56,9 @@ That is why it needs no signing, survives ATAK updates, and works with other TAK
 
 | | |
 |---|---|
-| **Mode** | 1200-baud AFSK (Bell 202), the same signaling APRS uses |
-| **Framing** | AX.25, with FX.25 error correction |
-| **Radio** | Any FM handheld or mobile, VHF or UHF |
+| **Analog** | Any VHF or UHF FM radio: 1200-baud AFSK (Bell 202), AX.25 with FX.25 error correction |
+| **Digital** | P25, DMR (MOTOTRBO, Hytera), D-STAR and NXDN data, through [supported radios](#what-you-need) |
+| **TNC** | KISS over Bluetooth or TCP |
 | **Position report** | About 37 bytes on the air |
 | **Priority** | Emergency alerts first, then chat, then positions |
 | **Channel access** | Listens before it transmits, with optional GPS-timed slots |
@@ -128,8 +129,8 @@ identification, permitted content, band plan, and (on amateur bands) no encrypti
 |------|-------|
 | Android phone | Android 10 or newer, with USB host (OTG) support for a wired interface |
 | TAK client | ATAK-CIV from the Play Store, on the same phone |
-| Radio | Any FM handheld or mobile, VHF or UHF |
-| Audio interface | [Digirig Mobile](https://digirig.net) recommended: USB sound card plus serial PTT in one |
+| Radio | Any FM handheld or mobile, VHF or UHF, or a supported digital radio (see below) |
+| Audio interface (analog) | [Digirig Mobile](https://digirig.net) recommended: USB sound card plus serial PTT in one |
 | Cables | The Digirig cable for your radio model, and a USB-C OTG cable or adapter |
 
 Alternatives: a simple audio cable with the radio's VOX; an audio cable plus Bluetooth serial
