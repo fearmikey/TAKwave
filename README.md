@@ -1,20 +1,24 @@
-<p align="center">
-  <img src="fastlane/metadata/android/en-US/images/icon.png" width="128" alt="TAKwave icon">
-</p>
-
-<h1 align="center">TAKwave</h1>
-
-<p align="center"><b>TAK over ordinary analog radios.</b><br>
-Positions, chat and map markers between ATAK users with no cell service, no mesh hardware and no ATAK plugin.</p>
+<h1 align="center"><img src="docs/readme/header.svg" width="100%" alt="TAKwave: TAK over ordinary analog radios"></h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.5.0-blue" alt="Version 0.5.0">
-  <img src="https://img.shields.io/badge/license-GPL--3.0--or--later-green" alt="License GPL-3.0-or-later">
-  <img src="https://img.shields.io/badge/Android-10%2B-brightgreen" alt="Android 10+">
-  <img src="https://img.shields.io/badge/100%25-FOSS-orange" alt="100% FOSS">
+  <img src="https://img.shields.io/badge/version-0.5.0-26A5B8?style=flat-square&labelColor=12222B" alt="Version 0.5.0">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-26A5B8?style=flat-square&labelColor=12222B" alt="license GPL-3.0-or-later"></a>
+  <img src="https://img.shields.io/badge/Android-10%2B-FFB74D?style=flat-square&labelColor=12222B" alt="Android 10+">
+  <img src="https://img.shields.io/badge/FOSS-100%25-FFB74D?style=flat-square&labelColor=12222B" alt="100% FOSS">
 </p>
 
----
+<p align="center">
+  <a href="#signal-card">Signal card</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#what-you-need">What you need</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#troubleshooting">Troubleshooting</a>
+</p>
+
+<p align="center">Positions, chat and map markers between ATAK users with no cell service, no mesh hardware and no ATAK plugin.</p>
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
 TAKwave is an Android app that runs next to ATAK-CIV (or any TAK client) on the same phone. It
 looks like a TAK server to ATAK, but instead of the internet it uses a VHF/UHF handheld: it
@@ -36,6 +40,30 @@ That is why it needs no signing, survives ATAK updates, and works with other TAK
 > test suite, and the app builds for debug and release. Apart from one field test (an APX 8000
 > on USB transmitting P25 packet data), it has **not yet been tested on real phones and
 > radios**; see [docs/TODO.md](docs/TODO.md). Treat it as a beta.
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="Gateway running"><br><sub>Gateway running</sub></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="Packet log"><br><sub>Packet log</sub></td>
+    <td align="center"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="Settings"><br><sub>Settings</sub></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
+## Signal card
+
+| | |
+|---|---|
+| **Mode** | 1200-baud AFSK (Bell 202), the same signaling APRS uses |
+| **Framing** | AX.25, with FX.25 error correction |
+| **Radio** | Any FM handheld or mobile, VHF or UHF |
+| **Position report** | About 37 bytes on the air |
+| **Priority** | Emergency alerts first, then chat, then positions |
+| **Channel access** | Listens before it transmits, with optional GPS-timed slots |
+| **To ATAK, it is** | A TAK server on the same phone |
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
 ## Features
 
@@ -86,6 +114,8 @@ That is why it needs no signing, survives ATAK updates, and works with other TAK
   local TAK socket and, if you choose the KISS over TCP backend, the link to your own TNC (such
   as Dire Wolf). GPL-3.0-or-later.
 
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
 ## Who it is for
 
 Licensed amateur radio operators, and Part 90 (business band) licensees. **You need a license
@@ -121,6 +151,8 @@ pass data to a phone and are used in analog FM instead); an Icom D-STAR radio (I
 IC-9700) in DV data mode, or a Kenwood NX / Icom IDAS NXDN radio with transparent data, reached
 over USB serial or Bluetooth serial (all of these not yet tested on a real radio); or no
 hardware at all for the acoustic test below.
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
 ## Install
 
@@ -222,6 +254,8 @@ green while the other phone transmits. Red means too loud; gray means too quiet.
      back off a little. Overdriving is the most common cause of packets that will not decode.
    - Press **Send test PLI** and check that the other station lists you under Heard.
 
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
+
 ## How it behaves on the channel
 
 | | |
@@ -296,6 +330,8 @@ Import the files under **Settings > Encryption**. TAKwave shows a short key id f
 or symmetric key; compare it between stations to confirm everyone loaded the same one. If the
 keys are missing or wrong, TAKwave refuses to transmit rather than falling back to clear text.
 Details are in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
 ## Troubleshooting
 
@@ -375,6 +411,8 @@ Documentation:
 - [docs/TODO.md](docs/TODO.md): known gaps and what has not been verified
 - [CHANGELOG.md](CHANGELOG.md)
 - [AGENTS.md](AGENTS.md) and `.agent_manifest.json`: contributor rules and a code map
+
+<p align="center"><img src="docs/readme/divider.svg" width="100%" alt=""></p>
 
 ## Privacy
 
